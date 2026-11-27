@@ -1,0 +1,30 @@
+{
+  "name": "naukri-profile-manager-local",
+  "version": "1.0.0-local-security",
+  "description": "Local Naukri updater with no Discord or third-party runtime dependencies",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "package": "node script/build.mjs",
+    "test": "npm run package && node --test __tests__/*.test.mjs",
+    "lint": "node script/verify-build.mjs",
+    "check-build": "node script/verify-build.mjs",
+    "update": "node script/run-local.mjs",
+    "update:hourly": "node script/run-local.mjs --rotating-both",
+    "task:install": "node script/native-task.mjs install",
+    "task:status": "node script/native-task.mjs status",
+    "task:enable": "node script/native-task.mjs enable",
+    "task:disable": "node script/native-task.mjs disable",
+    "task:remove": "node script/native-task.mjs remove",
+    "check": "node script/run-local.mjs --check",
+    "credentials:setup": "node script/setup-private.mjs",
+    "rotation:setup": "node script/setup-rotation.mjs",
+    "rotation:check": "node script/check-rotation.mjs",
+    "setup": "bash script/setup.sh",
+    "start": "bash script/start.sh"
+  }
+}

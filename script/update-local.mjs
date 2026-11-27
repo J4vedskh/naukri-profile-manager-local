@@ -1,0 +1,80 @@
+import { readLocalConfig } from './local-config.mjs';
+import { readRotationSettings } from './rotation-settings.mjs';
+import { readLocalBytes, localPath } from './local-files.mjs';
+import { openSync, writeFileSync, closeSync, unlinkSync, lstatSync, fstatSync, fsyncSync, renameSync, realpathSync } from 'node:fs';
+import { randomBytes } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
+import { join } from 'node:path';
+
+async function automaticRun(root) {
+  const pending = join(root, '.naukri-hourly-pending');
+  const lastFile = join(root, '.naukri-hourly-last-success.json');
+  let fd;
+  try { fd = openSync(pending, 'wx', 0o600); }
+  catch (error) {
+    if (error.code !== 'EEXIST') throw error;
+    console.error('Automatic update is blocked pending local review. No request was sent.');
+    process.exitCode = 2; return;
+  }
+  const identity = fstatSync(fd, { bigint: true });
+  try { writeFileSync(fd, 'Pending automatic run. Review before removing if interrupted.\n'); fsyncSync(fd); }
+  finally { closeSync(fd); }
+  function release() {
+    try {
+      const current = lstatSync(pending, { bigint: true });
+      if (identity.dev !== current.dev || identity.ino !== current.ino || current.isSymbolicLink()) throw new Error('Guard replaced');
+      unlinkSync(pending);
+    } catch {
+      console.error('Automatic update state changed; local review is required before another run.');
+      process.exitCode = 2;
+    }
+  }
+  const startedAt = Date.now(), slot = Math.floor(startedAt / 3600000);
+  let previous;
+  try { lstatSync(lastFile); previous = JSON.parse(readLocalBytes(lastFile, 512, true, false).toString('utf8')); }
+  catch (error) { if (error.code !== 'ENOENT') throw error; }
+  if (previous) {
+    if (previous.version !== 1 || !Number.isSafeInteger(previous.slot) || !Number.isSafeInteger(previous.startedAt) || previous.slot < 0 || previous.startedAt < 0) throw new Error('Invalid automatic run record');
+    if (previous.slot > slot || previous.startedAt > startedAt) throw new Error('Clock needs review');
+    if (previous.slot === slot || startedAt - previous.startedAt < 300000) {
+      console.log('Hourly update already completed for this interval. No request was sent.'); release(); return;
+    }
+  }
+  const { run } = await import('../dist/main.js');
+  await run({ requireBothRotation: true });
+  if (process.exitCode) return; // Failures keep the guard; never replay blindly.
+  const temporary = join(root, '.naukri-hourly-last-success.' + randomBytes(12).toString('hex') + '.tmp');
+  let output;
+  try {
+    localPath(lastFile, true, false);
+    output = openSync(temporary, 'wx', 0o600);
+    writeFileSync(output, JSON.stringify({ version: 1, slot, startedAt }) + '\n'); fsyncSync(output);
+    closeSync(output); output = undefined;
+    renameSync(temporary, lastFile);
+  } catch {
+    console.error('Naukri requests returned HTTP 200, but automatic run state was not saved. Local review is required.');
+    process.exitCode = 2; return;
+  } finally {
+    if (output !== undefined) closeSync(output);
+    try { unlinkSync(temporary); } catch (error) { if (error.code !== 'ENOENT') throw error; }
+  }
+  release();
+}
+
+try {
+  const root = realpathSync(fileURLToPath(new URL('../', import.meta.url)));
+  process.chdir(root);
+  if (process.argv.slice(2).some(arg => arg !== '--rotating-both')) throw new Error('Unsupported option');
+  const automated = process.argv.includes('--rotating-both');
+  if (automated) {
+    const rotation = readRotationSettings(root);
+    if (!rotation.enabled || !rotation.resumeFolder || !rotation.headlines.length) throw new Error('Both rotation sources required');
+  }
+  const values = readLocalConfig(new URL('../.env', import.meta.url));
+  Object.assign(process.env, values, automated ? { INPUT_MODE: 'both' } : {});
+  if (automated) await automaticRun(root);
+  else await import('../dist/index.js');
+} catch {
+  console.error('Local update could not start. Check private configuration and runtime files.');
+  process.exitCode = 1;
+}

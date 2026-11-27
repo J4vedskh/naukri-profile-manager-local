@@ -1,0 +1,166 @@
+param([switch]$SelfTest)
+$ErrorActionPreference = 'Stop'
+$project = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
+$configuration = Join-Path $project 'rotation.json'
+
+function Protect-RotationFile([string]$Path) {
+    $acl = New-Object Security.AccessControl.FileSecurity
+    $acl.SetAccessRuleProtection($true, $false)
+    $owner = [Security.Principal.WindowsIdentity]::GetCurrent().User
+    foreach ($sid in @($owner, [Security.Principal.SecurityIdentifier]::new('S-1-5-18'))) {
+        $acl.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new($sid, 'FullControl', 'Allow'))
+    }
+    $acl.SetOwner($owner)
+    [IO.FileSystemAclExtensions]::SetAccessControl([IO.FileInfo]::new($Path), $acl)
+}
+
+function Save-Rotation([string]$Path, [bool]$Enabled, [string]$Folder, [string[]]$Headlines) {
+    if ($Folder.Length -gt 4096 -or $Headlines.Count -gt 100) { throw 'Too many values' }
+    foreach ($text in $Headlines) { if ($text.Length -gt 250 -or $text.IndexOf([char]0) -ge 0) { throw 'Invalid headline' } }
+    if ($Enabled -and -not $Folder -and -not $Headlines.Count) { $Enabled = $false }
+    $temporary = $Path + '.setup-' + [guid]::NewGuid().ToString('N') + '.tmp'
+    try {
+        [IO.File]::WriteAllText($temporary, '')
+        Protect-RotationFile $temporary
+        $json = [ordered]@{ enabled = $Enabled; resumeFolder = $Folder; headlines = @($Headlines) } | ConvertTo-Json -Depth 3
+        [IO.File]::WriteAllText($temporary, $json, [Text.UTF8Encoding]::new($false))
+        if ([IO.File]::Exists($Path)) {
+            Protect-RotationFile $Path
+        }
+        [IO.File]::Move($temporary, $Path, $true)
+        Protect-RotationFile $Path
+    } finally { if ([IO.File]::Exists($temporary)) { [IO.File]::Delete($temporary) } }
+}
+
+if ($SelfTest) {
+    $temporary = Join-Path ([IO.Path]::GetTempPath()) ('naukri-rotation-test-' + [guid]::NewGuid().ToString('N') + '.json')
+    try {
+        Save-Rotation $temporary $true 'C:/Synthetic Resumes' @('Synthetic headline one', 'Synthetic "headline" two')
+        Save-Rotation $temporary $true 'C:/Synthetic Resumes' @('Synthetic replacement')
+        $saved = [IO.File]::ReadAllText($temporary) | ConvertFrom-Json
+        $acl = Get-Acl -LiteralPath $temporary
+        if (-not $saved.enabled -or $saved.headlines[0] -ne 'Synthetic replacement' -or -not $acl.AreAccessRulesProtected -or @($acl.Access).Count -ne 2) { throw 'Self-test failed' }
+        Write-Output 'Private rotation setup checks passed: JSON save/replace and protected user/SYSTEM permissions.'
+    } finally { if ([IO.File]::Exists($temporary)) { [IO.File]::Delete($temporary) } }
+    exit 0
+}
+
+Add-Type -AssemblyName System.Windows.Forms
+Add-Type -AssemblyName System.Drawing
+[Windows.Forms.Application]::EnableVisualStyles()
+$form = New-Object Windows.Forms.Form
+$form.Text = 'Private Naukri rotation setup'
+$form.ClientSize = [Drawing.Size]::new(720, 580)
+$form.StartPosition = 'CenterScreen'
+$form.FormBorderStyle = 'FixedDialog'
+$form.MaximizeBox = $false
+$form.TopMost = $true
+$form.Font = [Drawing.Font]::new('Segoe UI', 10)
+
+$intro = New-Object Windows.Forms.Label
+$intro.Location = [Drawing.Point]::new(20, 15)
+$intro.Size = [Drawing.Size]::new(680, 55)
+$intro.Text = "Choose a local resume folder and enter headlines below. Password settings are untouched.`nSave configures rotation only. It does not contact Naukri or install a schedule."
+$form.Controls.Add($intro)
+$enabled = New-Object Windows.Forms.CheckBox
+$enabled.Text = 'Enable independent rotation after successful runs'
+$enabled.Location = [Drawing.Point]::new(20, 75)
+$enabled.Size = [Drawing.Size]::new(660, 28)
+$enabled.Checked = $true
+$form.Controls.Add($enabled)
+$folderLabel = New-Object Windows.Forms.Label
+$folderLabel.Text = 'Resume folder (optional; PDF/DOCX files directly inside it)'
+$folderLabel.Location = [Drawing.Point]::new(20, 115)
+$folderLabel.Size = [Drawing.Size]::new(680, 24)
+$form.Controls.Add($folderLabel)
+$folder = New-Object Windows.Forms.TextBox
+$folder.Location = [Drawing.Point]::new(20, 145)
+$folder.Size = [Drawing.Size]::new(550, 28)
+$form.Controls.Add($folder)
+$browse = New-Object Windows.Forms.Button
+$browse.Text = 'Choose folder'
+$browse.Location = [Drawing.Point]::new(580, 142)
+$browse.Size = [Drawing.Size]::new(120, 32)
+$browse.Add_Click({
+    $dialog = New-Object Windows.Forms.FolderBrowserDialog
+    $dialog.Description = 'Select the trusted local folder containing only resumes you want uploaded.'
+    $dialog.ShowNewFolderButton = $false
+    if ($dialog.ShowDialog($form) -eq 'OK') { $folder.Text = $dialog.SelectedPath }
+    $dialog.Dispose()
+})
+$form.Controls.Add($browse)
+$headlineLabel = New-Object Windows.Forms.Label
+$headlineLabel.Text = 'Headlines (optional; one per line, maximum 250 characters each)'
+$headlineLabel.Location = [Drawing.Point]::new(20, 195)
+$headlineLabel.Size = [Drawing.Size]::new(680, 25)
+$form.Controls.Add($headlineLabel)
+$headlines = New-Object Windows.Forms.TextBox
+$headlines.Multiline = $true
+$headlines.AcceptsReturn = $true
+$headlines.ScrollBars = 'Vertical'
+$headlines.Location = [Drawing.Point]::new(20, 225)
+$headlines.Size = [Drawing.Size]::new(680, 180)
+$headlines.MaxLength = 30000
+$form.Controls.Add($headlines)
+$notes = New-Object Windows.Forms.Label
+$notes.Location = [Drawing.Point]::new(20, 420)
+$notes.Size = [Drawing.Size]::new(680, 65)
+$notes.Text = "Files rotate alphabetically; headlines rotate in the listed order. Subfolders are ignored.`nLeave a source blank to use its existing single .env value. Failed runs do not advance rotation.`nUse the same trusted local drive as Node.js. Network shares and links are unsupported."
+$form.Controls.Add($notes)
+$feedback = New-Object Windows.Forms.Label
+$feedback.Location = [Drawing.Point]::new(20, 485)
+$feedback.Size = [Drawing.Size]::new(680, 38)
+$feedback.Text = 'Folder/headlines stay in a private local rotation.json file. No values are copied to chat.'
+$form.Controls.Add($feedback)
+$save = New-Object Windows.Forms.Button
+$save.Text = 'Save rotation settings'
+$save.Location = [Drawing.Point]::new(340, 535)
+$save.Size = [Drawing.Size]::new(215, 33)
+$save.Add_Click({
+    try {
+        $values = @($headlines.Lines | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+        Save-Rotation $configuration $enabled.Checked $folder.Text.Trim() $values
+        $start = New-Object Diagnostics.ProcessStartInfo
+        $start.FileName = (Get-Command node.exe -ErrorAction Stop).Source
+        $start.Arguments = '"' + (Join-Path $PSScriptRoot 'check-rotation.mjs') + '"'
+        $start.WorkingDirectory = $project
+        $start.UseShellExecute = $false
+        $start.CreateNoWindow = $true
+        $start.RedirectStandardOutput = $true
+        $start.RedirectStandardError = $true
+        $start.EnvironmentVariables.Clear()
+        foreach ($key in @('PATH', 'SystemRoot', 'WINDIR', 'TEMP', 'TMP', 'USERPROFILE')) {
+            $value = [Environment]::GetEnvironmentVariable($key)
+            if ($null -ne $value) { $start.EnvironmentVariables[$key] = $value }
+        }
+        $process = New-Object Diagnostics.Process
+        $process.StartInfo = $start
+        try {
+            [void]$process.Start()
+            if (-not $process.WaitForExit(15000)) { $process.Kill(); throw 'Validation timeout' }
+            [void]$process.StandardOutput.ReadToEnd()
+            [void]$process.StandardError.ReadToEnd()
+            if ($process.ExitCode -ne 0) { throw 'Validation failed' }
+        } finally { $process.Dispose() }
+        $feedback.Text = 'Saved privately and validated. Use npm run update when ready. No update was sent.'
+    } catch { $feedback.Text = 'Settings are not ready. Check the local folder, permissions and headline limits. No update was sent.' }
+})
+$form.Controls.Add($save)
+$close = New-Object Windows.Forms.Button
+$close.Text = 'Close'
+$close.Location = [Drawing.Point]::new(570, 535)
+$close.Size = [Drawing.Size]::new(130, 33)
+$close.Add_Click({ $form.Close() })
+$form.Controls.Add($close)
+try {
+    if ([IO.File]::Exists($configuration)) {
+        if ([IO.FileInfo]::new($configuration).Length -gt 256KB) { throw 'Invalid settings' }
+        $old = [IO.File]::ReadAllText($configuration) | ConvertFrom-Json
+        $enabled.Checked = $old.enabled -eq $true
+        $folder.Text = [string]$old.resumeFolder
+        $headlines.Lines = [string[]]@($old.headlines)
+    }
+} catch { $feedback.Text = 'Existing rotation settings could not be loaded. Saving will replace them with the fields shown.' }
+$form.Add_Shown({ $form.Activate(); $form.BringToFront() })
+[void]$form.ShowDialog()
+$form.Dispose()
