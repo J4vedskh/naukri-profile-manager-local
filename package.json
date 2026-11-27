@@ -1,6 +1,6 @@
 {
   "name": "naukri-profile-manager-local",
-  "version": "1.0.0-local-security",
+  "version": "1.1.0-local-setup",
   "description": "Local Naukri updater with no Discord or third-party runtime dependencies",
   "private": true,
   "type": "module",
@@ -24,7 +24,9 @@
     "credentials:setup": "node script/setup-private.mjs",
     "rotation:setup": "node script/setup-rotation.mjs",
     "rotation:check": "node script/check-rotation.mjs",
-    "setup": "bash script/setup.sh",
+    "setup": "node script/install.mjs",
+    "doctor": "node script/install.mjs --doctor",
+    "setup:unix": "bash script/setup.sh",
     "start": "bash script/start.sh"
   }
 }

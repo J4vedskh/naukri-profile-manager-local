@@ -2,7 +2,8 @@ param(
     [Parameter(Mandatory)][string]$ProjectDirectory,
     [Parameter(Mandatory)][string]$NodeExecutable,
     [Parameter(Mandatory)][string]$StatusPath,
-    [switch]$SelfTest
+    [switch]$SelfTest,
+    [switch]$SetupOnly
 )
 $ErrorActionPreference = 'Stop'
 
@@ -122,6 +123,7 @@ if ($SelfTest) {
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 [System.Windows.Forms.Application]::EnableVisualStyles()
+$script:setupSaved = $false
 Set-SetupStatus 'opening_private_window'
 
 $form = [System.Windows.Forms.Form]::new()
@@ -171,6 +173,7 @@ $mode.Width = 300
 $mode.DropDownStyle = 'DropDownList'
 [void]$mode.Items.AddRange(@('headline', 'resume', 'both'))
 $mode.SelectedIndex = 0
+if($SetupOnly){$mode.SelectedIndex=2}
 $form.Controls.AddRange(@($modeLabel, $mode))
 
 $browse = [System.Windows.Forms.Button]::new()
@@ -211,9 +214,11 @@ $close.Text = 'Close'
 $close.Location = [System.Drawing.Point]::new(560, 505)
 $close.Size = [System.Drawing.Size]::new(130, 38)
 $form.Controls.AddRange(@($save, $run, $close))
+if($SetupOnly){$run.Visible=$false;$save.Text='Save credentials';$intro.Text="Private setup only. Save credentials locally, then this window closes.`nNo profile update can be started from this setup step."}
 $close.Add_Click({ $form.Close() })
 
 function Save-AndMaybeRun([bool]$RunNow) {
+    if($SetupOnly){$RunNow=$false}
     $save.Enabled = $false
     $run.Enabled = $false
     $close.Enabled = $false
@@ -242,7 +247,9 @@ function Save-AndMaybeRun([bool]$RunNow) {
         }
         if (-not $RunNow) {
             Set-SetupStatus 'saved_and_validated'
-            $feedback.Text = 'Saved and validated privately. No update was sent. You can close this window and tell Codex it is saved.'
+            $script:setupSaved = $true
+            $feedback.Text = 'Saved and validated privately. No update was sent. You may close this window.'
+            if($SetupOnly){$form.Close()}
             return
         }
         Set-SetupStatus 'running_update'
@@ -257,11 +264,11 @@ function Save-AndMaybeRun([bool]$RunNow) {
             $feedback.Text = 'Naukri accepted the update, but rotation state could not be saved. Do not repeat the update automatically; ask Codex to check the local rotation state.'
         } else {
             Set-SetupStatus 'update_failed'
-            $feedback.Text = 'The update did not complete. Your .env remains private. Tell Codex it failed; do not share your password. A combined update may have partially applied.'
+            $feedback.Text = 'The update did not complete. Your .env remains private. Inspect local status without sharing your password. A combined update may have partially applied.'
         }
     } catch {
         Set-SetupStatus 'setup_failed'
-        $feedback.Text = 'Local setup could not complete. No private details are displayed. Tell Codex the setup failed.'
+        $feedback.Text = 'Local setup could not complete. No private details are displayed. Existing valid settings were retained.'
     } finally {
         $form.UseWaitCursor = $false
         $save.Enabled = $true
@@ -278,3 +285,4 @@ $form.Add_Shown({
 })
 [void]$form.ShowDialog()
 $form.Dispose()
+if($SetupOnly -and -not $script:setupSaved){exit 3}

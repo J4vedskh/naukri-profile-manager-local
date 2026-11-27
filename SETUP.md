@@ -1,6 +1,10 @@
 # Set up this checkout
 
-These steps are for a person or a small coding assistant. Once installed, the hourly task needs **no AI and no Codex app**.
+No assistant is required. Install a standard Node.js LTS 24+ first if needed, then double-click `setup.cmd` or run `npm run setup` from a trusted Node terminal. The guided wizard handles the steps below, including private forms and native scheduling. It may offer to install Microsoft PowerShell 7 with your local consent. No npm packages are needed.
+
+Use `npm run doctor` for read-only diagnostics. Cancelled setup returns exit code 3; validation/installation failures return nonzero without enabling a new task. A task paused for editing stays disabled if you cancel, and existing private files are preserved when proposed edits fail validation. Rerun setup when ready.
+
+The remaining sections document manual setup and recovery. Once installed, the hourly task needs **no AI and no Codex app**.
 
 ## 1. Prerequisites
 
@@ -22,7 +26,12 @@ Resumes rotate alphabetically; headlines rotate independently. Subfolders, symli
 
 From this project folder, run `npm run credentials:setup`, or double-click `script/setup-private.cmd`.
 
-Enter email, Naukri password and profile ID **only in that local window**. Select `both` for combined updates. With rotation configured first, the single-headline and single-file fields can be left blank. Saving alone does not update the profile. Use your own profile ID from Naukri; do not guess it.
+Enter email, Naukri password and profile ID **only in that local window**. Select `both` for combined updates. With rotation configured first, the single-headline and single-file fields can be left blank. Saving alone does not update the profile. Use your own profile ID from Naukri; do not guess it. To find it without sharing session data:
+
+1. Sign into Naukri in your usual browser and open your profile.
+2. Open the browser's developer tools and its Network tab, then refresh.
+3. Inspect Naukri's own Fetch/XHR profile/dashboard requests for the `profileId` field in their local response or request data.
+4. Copy only that ID into the local setup window. Do not copy cookies, tokens, complete responses or “Copy as cURL” into chat or the repository.
 
 Do not ask the assistant to read `.env`, echo environment variables, or collect passwords in chat. The assistant may run the safe check command; it prints no values.
 
@@ -49,7 +58,7 @@ Enter your **Windows account password only in the local Windows prompt**. Window
 
 For signed-in-only execution, use `npm run task:install` instead. It does not need a Windows password and can run with the screen locked. The PC must be awake in either mode.
 
-The installer detects this checkout and Node's executable. The task is `NaukriProfileManager-Hourly`, repeats hourly without an end date, ignores overlapping instances and runs at limited privilege. Its command starts the hardened local combined-rotation runner. Installation does not run it immediately.
+The guided installer checks for queued/running updates and guards again after pausing an existing task, and before enabling one. The installer detects this checkout and Node's executable. The task is `NaukriProfileManager-Hourly`, repeats hourly without an end date, ignores overlapping instances and runs at limited privilege. Its command starts the hardened local combined-rotation runner. Installation does not run it immediately.
 
 If replacing a Codex/cron/other schedule, install with `--disabled` first. Verify task status and `matchesCurrentCheckout: true`, pause the old schedule, then run `npm run task:enable`. Never leave two schedulers or two devices updating the same account.
 

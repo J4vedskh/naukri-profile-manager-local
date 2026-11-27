@@ -1,4 +1,4 @@
-param([switch]$SelfTest)
+param([Parameter(Mandatory)][string]$NodeExecutable,[switch]$SelfTest,[switch]$Guided)
 $ErrorActionPreference = 'Stop'
 $project = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
 $configuration = Join-Path $project 'rotation.json'
@@ -14,7 +14,7 @@ function Protect-RotationFile([string]$Path) {
     [IO.FileSystemAclExtensions]::SetAccessControl([IO.FileInfo]::new($Path), $acl)
 }
 
-function Save-Rotation([string]$Path, [bool]$Enabled, [string]$Folder, [string[]]$Headlines) {
+function Write-RotationConfiguration([string]$Path, [bool]$Enabled, [string]$Folder, [string[]]$Headlines) {
     if ($Folder.Length -gt 4096 -or $Headlines.Count -gt 100) { throw 'Too many values' }
     foreach ($text in $Headlines) { if ($text.Length -gt 250 -or $text.IndexOf([char]0) -ge 0) { throw 'Invalid headline' } }
     if ($Enabled -and -not $Folder -and -not $Headlines.Count) { $Enabled = $false }
@@ -32,15 +32,45 @@ function Save-Rotation([string]$Path, [bool]$Enabled, [string]$Folder, [string[]
     } finally { if ([IO.File]::Exists($temporary)) { [IO.File]::Delete($temporary) } }
 }
 
+function Save-Rotation([string]$Path, [bool]$Enabled, [string]$Folder, [string[]]$Headlines) {
+    $pending=$Path+'.pending-'+[guid]::NewGuid().ToString('N')+'.tmp'
+    try {
+        Write-RotationConfiguration $pending $Enabled $Folder $Headlines
+        $start=[Diagnostics.ProcessStartInfo]::new()
+        $start.FileName=$NodeExecutable
+        $start.ArgumentList.Add((Join-Path $PSScriptRoot 'check-rotation.mjs'))
+        $start.ArgumentList.Add('--file')
+        $start.ArgumentList.Add($pending)
+        $start.WorkingDirectory=$project
+        $start.UseShellExecute=$false
+        $start.CreateNoWindow=$true
+        $start.RedirectStandardOutput=$true
+        $start.RedirectStandardError=$true
+        $start.Environment.Clear()
+        foreach($key in @('PATH','SystemRoot','WINDIR','TEMP','TMP','USERPROFILE')){$value=[Environment]::GetEnvironmentVariable($key);if($null -ne $value){$start.Environment[$key]=$value}}
+        $process=[Diagnostics.Process]::new();$process.StartInfo=$start
+        try {
+            [void]$process.Start()
+            if(-not $process.WaitForExit(15000)){$process.Kill();throw 'Validation timeout'}
+            [void]$process.StandardOutput.ReadToEnd();[void]$process.StandardError.ReadToEnd()
+            if($process.ExitCode -ne 0){throw 'Pending rotation rejected; previous file retained'}
+        }finally{$process.Dispose()}
+        [IO.File]::Move($pending,$Path,$true)
+    }finally{if([IO.File]::Exists($pending)){[IO.File]::Delete($pending)}}
+}
+
 if ($SelfTest) {
     $temporary = Join-Path ([IO.Path]::GetTempPath()) ('naukri-rotation-test-' + [guid]::NewGuid().ToString('N') + '.json')
     try {
-        Save-Rotation $temporary $true 'C:/Synthetic Resumes' @('Synthetic headline one', 'Synthetic "headline" two')
-        Save-Rotation $temporary $true 'C:/Synthetic Resumes' @('Synthetic replacement')
+        Write-RotationConfiguration $temporary $true '' @('Synthetic headline one', 'Synthetic "headline" two')
+        Save-Rotation $temporary $true '' @('Synthetic replacement')
         $saved = [IO.File]::ReadAllText($temporary) | ConvertFrom-Json
         $acl = Get-Acl -LiteralPath $temporary
         if (-not $saved.enabled -or $saved.headlines[0] -ne 'Synthetic replacement' -or -not $acl.AreAccessRulesProtected -or @($acl.Access).Count -ne 2) { throw 'Self-test failed' }
-        Write-Output 'Private rotation setup checks passed: JSON save/replace and protected user/SYSTEM permissions.'
+        $before=[IO.File]::ReadAllText($temporary);$rejected=$false
+        try{Save-Rotation $temporary $true '\\synthetic.invalid\share' @('Synthetic headline')}catch{$rejected=$true}
+        if(-not $rejected -or [IO.File]::ReadAllText($temporary) -cne $before){throw 'Invalid rotation replaced existing settings'}
+        Write-Output 'Private rotation setup checks passed: pending validation, unchanged file on rejection, and private user/SYSTEM permissions.'
     } finally { if ([IO.File]::Exists($temporary)) { [IO.File]::Delete($temporary) } }
     exit 0
 }
@@ -48,6 +78,7 @@ if ($SelfTest) {
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 [Windows.Forms.Application]::EnableVisualStyles()
+$script:guidedSaved = $false
 $form = New-Object Windows.Forms.Form
 $form.Text = 'Private Naukri rotation setup'
 $form.ClientSize = [Drawing.Size]::new(720, 580)
@@ -120,29 +151,9 @@ $save.Add_Click({
     try {
         $values = @($headlines.Lines | ForEach-Object { $_.Trim() } | Where-Object { $_ })
         Save-Rotation $configuration $enabled.Checked $folder.Text.Trim() $values
-        $start = New-Object Diagnostics.ProcessStartInfo
-        $start.FileName = (Get-Command node.exe -ErrorAction Stop).Source
-        $start.Arguments = '"' + (Join-Path $PSScriptRoot 'check-rotation.mjs') + '"'
-        $start.WorkingDirectory = $project
-        $start.UseShellExecute = $false
-        $start.CreateNoWindow = $true
-        $start.RedirectStandardOutput = $true
-        $start.RedirectStandardError = $true
-        $start.EnvironmentVariables.Clear()
-        foreach ($key in @('PATH', 'SystemRoot', 'WINDIR', 'TEMP', 'TMP', 'USERPROFILE')) {
-            $value = [Environment]::GetEnvironmentVariable($key)
-            if ($null -ne $value) { $start.EnvironmentVariables[$key] = $value }
-        }
-        $process = New-Object Diagnostics.Process
-        $process.StartInfo = $start
-        try {
-            [void]$process.Start()
-            if (-not $process.WaitForExit(15000)) { $process.Kill(); throw 'Validation timeout' }
-            [void]$process.StandardOutput.ReadToEnd()
-            [void]$process.StandardError.ReadToEnd()
-            if ($process.ExitCode -ne 0) { throw 'Validation failed' }
-        } finally { $process.Dispose() }
         $feedback.Text = 'Saved privately and validated. Use npm run update when ready. No update was sent.'
+        $script:guidedSaved = $true
+        if($Guided){$form.Close()}
     } catch { $feedback.Text = 'Settings are not ready. Check the local folder, permissions and headline limits. No update was sent.' }
 })
 $form.Controls.Add($save)
@@ -164,3 +175,4 @@ try {
 $form.Add_Shown({ $form.Activate(); $form.BringToFront() })
 [void]$form.ShowDialog()
 $form.Dispose()
+if($Guided -and -not $script:guidedSaved){exit 3}

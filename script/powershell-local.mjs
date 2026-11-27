@@ -30,3 +30,15 @@ export function findPowerShell7(env = setupEnvironment()) {
   }
   throw new Error('Install a trusted Microsoft-signed PowerShell 7 for setup');
 }
+
+export function findTrustedWinget(env = setupEnvironment()) {
+  if(process.platform!=='win32')throw new Error('Windows required');
+  const shell=path.join(process.env.SystemRoot||'C:/Windows','System32/WindowsPowerShell/v1.0/powershell.exe');
+  const query=String.raw`$p=Get-AppxPackage -Name 'Microsoft.DesktopAppInstaller' | Where-Object {$_.Name -eq 'Microsoft.DesktopAppInstaller' -and $_.PublisherId -eq '8wekyb3d8bbwe' -and $_.PackageFamilyName -eq 'Microsoft.DesktopAppInstaller_8wekyb3d8bbwe'} | Sort-Object Version -Descending | Select-Object -First 1; if($p){$e=Join-Path $p.InstallLocation 'winget.exe';$s=Get-AuthenticodeSignature -LiteralPath $e -ErrorAction Stop;if($s.Status -eq 'Valid' -and $s.SignerCertificate.Subject -match '(?:^|,\s*)O=Microsoft Corporation(?:,|$)'){$e|ConvertTo-Json -Compress}}`;
+  const result=spawnSync(shell,['-NoProfile','-NonInteractive','-Command',query],{env,encoding:'utf8',timeout:20000,windowsHide:true,maxBuffer:32768});
+  if(result.status===0&&result.stdout.trim()) {
+    const executable=JSON.parse(result.stdout);
+    if(typeof executable==='string'&&/^[A-Za-z]:[\\/]/.test(executable)&&existsSync(executable))return executable;
+  }
+  throw new Error('Trusted WinGet unavailable. Install PowerShell 7 from Microsoft manually, then rerun setup.');
+}

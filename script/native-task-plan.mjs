@@ -39,6 +39,8 @@ try {
   }
   $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
   $sid = $identity.User.Value
+  $storagePolicy=Get-ItemProperty -LiteralPath 'HKLM:/SYSTEM/CurrentControlSet/Control/Lsa' -Name DisableDomainCreds -ErrorAction SilentlyContinue
+  $backgroundAvailable=$storagePolicy.DisableDomainCreds -ne 1
   $service = New-Object -ComObject 'Schedule.Service'
   $service.Connect()
   $folder = $service.GetFolder([string][char]92)
@@ -59,11 +61,13 @@ try {
     return $action.Type -eq 0 -and $action.Path -eq $spec.execute -and $action.Arguments -eq $spec.arguments -and $action.WorkingDirectory -eq $spec.workingDirectory -and $trigger.Type -eq 1 -and $trigger.Repetition.Interval -eq $spec.interval -and [string]::IsNullOrEmpty($trigger.Repetition.Duration) -and $definition.Principal.RunLevel -eq 0 -and $definition.Settings.MultipleInstances -eq 2 -and $definition.Settings.ExecutionTimeLimit -eq $spec.executionLimit
   }
   function Summary($task) {
-    if ($null -eq $task) { return @{ exists=$false; name=$spec.name } }
+    if ($null -eq $task) { return @{ exists=$false; name=$spec.name; backgroundAvailable=$backgroundAvailable } }
     $action=$task.Definition.Actions.Item(1)
     $next=$task.NextRunTime
     return @{
       exists=$true; name=$spec.name; enabled=$task.Enabled; state=[int]$task.State;
+      runningInstances=$task.GetInstances(0).Count;
+      backgroundAvailable=$backgroundAvailable;
       interval=$task.Definition.Triggers.Item(1).Repetition.Interval;
       logonType=[int]$task.Definition.Principal.LogonType;
       limited=([int]$task.Definition.Principal.RunLevel -eq 0);

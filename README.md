@@ -8,33 +8,30 @@ Updates your own Naukri profile using local Node.js code. **No AI is used by the
 - Advance rotation only after a successful run; protect overlapping and uncertain runs.
 - Keep passwords, resumes, headlines and state on the device. Profile requests go only to the explicitly allowed Naukri HTTPS endpoints.
 
-## Set up a new Windows device
+## Install without an AI assistant
 
-Read **[SETUP.md](SETUP.md)**. It contains the steps for you or a small coding assistant.
+1. Obtain this private repository using your own GitHub access. A normal Git clone is recommended.
+2. Install **Node.js LTS 24+** using the official Windows MSI from https://nodejs.org/en/download if it is not already installed.
+3. Double-click **`setup.cmd`**. With Node already available in your trusted terminal, you can instead run **`npm run setup`**.
 
-You can tell an assistant:
+The wizard checks prerequisites, opens private rotation/credential windows, validates the settings and build, helps choose an available Windows logon mode, and installs/verifies the native hourly task. No AI, Codex scheduler, npm package installation or test upload is required.
 
-> Read SETUP.md and follow its local setup steps. Keep all passwords in the local setup windows, never in chat. Use Windows Task Scheduler; do not create an AI automation.
+PowerShell 7 is needed for the local forms. If absent, setup offers an explicit install using a verified Microsoft WinGet executable and the official source. If the package manager is unavailable or blocked, install PowerShell 7 from Microsoft manually and rerun. No execution or credential-storage policy is weakened.
 
-You need Node.js 24 or newer. The optional private setup forms need PowerShell 7; Windows Task Scheduler execution itself uses the Windows-provided PowerShell and Node.js. Codex is not required for running the updater.
+Passwords are entered only in local windows. The native task is registered disabled first and enabled only after you confirm other schedulers/devices are stopped. If a pending or active update is detected, setup stops for review. Cancelling a window does not replace a working private configuration.
 
-```text
-npm run rotation:setup
-npm run credentials:setup
-npm run rotation:check
-npm run check
-npm run task:install -- --background
-npm run task:status
-```
+For **signed-in/locked-screen** operation, no Windows password is stored. **Signed-out** operation is offered only when Windows policy permits it and requires a local Windows account-password prompt. Keep the PC awake. Only one device/scheduler should update the account.
 
-The background installation asks for your **Windows account password locally** so Windows can run the task after sign-out. It is not your Naukri password. For signed-in-only execution, omit `--background`; it works while the screen is locked and does not store a Windows password.
+Run **`npm run doctor`** for a read-only check of prerequisites, file presence, pending-review status and task metadata. It never prints passwords, headlines or resume contents. Detailed manual steps and recovery instructions are in **[SETUP.md](SETUP.md)**.
 
-The hourly task starts at the next local whole hour. It does not perform an immediate profile update during installation. Keep the computer awake. Use only one active scheduler/device for the same account; disable the old device's task before moving to another device.
+Windows can block unsigned PowerShell files extracted from an Internet-marked ZIP. Prefer Git clone or review/unblock the trusted download manually through Windows; setup does not bypass that policy.
 
 ## Local commands
 
 | Command | Purpose |
 | --- | --- |
+| `npm run setup` | Guided private setup and native scheduling |
+| `npm run doctor` | Read-only local setup/task diagnostics |
 | `npm run update` | One real update using the normal local mode |
 | `npm run update:hourly` | One guarded combined rotating update; the native task uses this path |
 | `npm run task:status` | Inspect the native task without running it |
