@@ -17,6 +17,15 @@ export function configuredResumeFolders(settings) {
   return folders;
 }
 
+export function selectedResumeFolder(settings, requested) {
+  if (requested === undefined) return undefined;
+  const canonical = value => realpathSync(localPath(value));
+  const folder = canonical(requested);
+  const key = value => process.platform === 'win32' ? value.toLowerCase() : value;
+  if (!configuredResumeFolders(settings).some(value => key(canonical(value)) === key(folder))) throw new Error('Resume folder is not configured');
+  return folder;
+}
+
 export function readRotationSettings(directory) {
   // An absent optional file must not change legacy checkout requirements.
   const candidate = join(directory, 'rotation.json');

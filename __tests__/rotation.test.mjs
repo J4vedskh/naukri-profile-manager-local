@@ -167,3 +167,19 @@ test('an invalid additional folder fails closed and releases its rotation lock',
   assert.throws(() => beginRotation(settings, identity, root));
   assert.equal(existsSync(path.join(root, '.naukri-rotation/update.lock')), false);
 }));
+
+test('one requested configured folder preserves the combined resume cycle and advances the next headline', () => fixture((root, folder, settings, identity) => {
+  const other = path.join(root, 'extra'); mkdirSync(other);
+  writeFileSync(path.join(other, 'C.pdf'), 'fixture'); writeFileSync(path.join(other, 'D.docx'), 'fixture');
+  settings.resumeFolders = [other];
+  let lease = beginRotation(settings, identity, root); lease.commit(); lease.close();
+  lease = beginRotation(settings, identity, root, {resumeFolder:other});
+  assert.equal(lease.resumePath,path.join(other,'C.pdf')); assert.equal(lease.headline,'Two'); lease.close();
+  lease = beginRotation(settings, identity, root, {resumeFolder:other}); lease.commit(); lease.close();
+  lease = beginRotation(settings, identity, root);
+  assert.equal(lease.resumePath,path.join(other,'D.docx')); assert.equal(lease.headline,'Three'); lease.commit(); lease.close();
+  lease = beginRotation(settings, identity, root);
+  assert.equal(lease.resumePath,path.join(folder,'A.pdf')); lease.close();
+  assert.throws(()=>beginRotation(settings, identity, root, {resumeFolder:root}), /not configured/);
+  assert.equal(existsSync(path.join(root,'.naukri-rotation/update.lock')),false);
+}));

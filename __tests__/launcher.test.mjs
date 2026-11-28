@@ -120,3 +120,22 @@ test('duplicate automatic invocations in the same hour do not issue another upda
   assert.equal(duplicate.stdout.includes('Synthetic remote update'), false);
   assert.match(duplicate.stdout, /already completed/);
 }));
+
+test('explicit manual folder selection runs once more this hour, forwards safely and suppresses the next hourly duplicate', () => fixture(directory => {
+  scheduledFixture(directory, 'export async function run(options){if(options.resumeFolder!==undefined&&!options.resumeFolder.endsWith("nonsense"))console.log("Manual folder selected");else console.log("Hourly selected")}');
+  assert.equal(scheduledRun(directory).status,0);
+  const manual=spawnSync(process.execPath,[path.join(directory,'script/run-local.mjs'),'--resume-folder',directory],{encoding:'utf8',env:{PATH:process.env.PATH,SystemRoot:process.env.SystemRoot}});
+  assert.equal(manual.status,0,manual.stderr);assert.match(manual.stdout,/Manual folder selected/);
+  assert.match(scheduledRun(directory).stdout,/already completed/);
+  assert.equal(existsSync(path.join(directory,'.naukri-hourly-pending')),false);
+}));
+
+test('manual folder selection cannot use unconfigured sources or bypass an uncertain-run guard', () => fixture(directory => {
+  scheduledFixture(directory,'export async function run(){console.log("MUST NOT RUN")}');
+  function manual(folder){return spawnSync(process.execPath,[path.join(directory,'script/run-local.mjs'),'--resume-folder',folder],{encoding:'utf8',env:{PATH:process.env.PATH,SystemRoot:process.env.SystemRoot}})}
+  const other=path.join(directory,'other');mkdirSync(other);
+  let result=manual(other);assert.equal(result.status,1);assert.equal(result.stdout.includes('MUST NOT RUN'),false);
+  assert.equal(existsSync(path.join(directory,'.naukri-hourly-pending')),false);
+  writeFileSync(path.join(directory,'.naukri-hourly-pending'),'Synthetic uncertain previous run',{mode:0o600});
+  result=manual(directory);assert.equal(result.status,2);assert.match(result.stderr,/pending local review/);assert.equal(result.stdout.includes('MUST NOT RUN'),false);
+}));

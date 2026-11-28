@@ -84,7 +84,7 @@ after(async () => {
   rmSync(directory, { recursive: true, force: true });
 });
 
-async function run(mode, behavior = 'success', extra = {}, cwd = directory) {
+async function run(mode, behavior = 'success', extra = {}, cwd = directory, runtimeOptions) {
   scenario = behavior;
   received = [];
   const log = path.join(directory, 'requests.ndjson');
@@ -96,7 +96,8 @@ async function run(mode, behavior = 'success', extra = {}, cwd = directory) {
     TEST_REQUEST_LOG: log, TEST_HTTPS_PORT: String(server.address().port), TEST_HTTPS_CA: certificate,
     ...extra
   };
-  const child = spawn(process.execPath, ['--import', pathToFileURL(path.join(root, '__tests__/transport-preload.mjs')).href, path.join(root, 'dist/index.js')], { cwd, env });
+  const entry = runtimeOptions ? ['--input-type=module', '--eval', `import {run} from ${JSON.stringify(pathToFileURL(path.join(root,'dist/main.js')).href)}; await run(${JSON.stringify(runtimeOptions)});`] : [path.join(root, 'dist/index.js')];
+  const child = spawn(process.execPath, ['--import', pathToFileURL(path.join(root, '__tests__/transport-preload.mjs')).href, ...entry], { cwd, env });
   let output = '';
   child.stdout.on('data', chunk => { output += chunk; });
   child.stderr.on('data', chunk => { output += chunk; });
@@ -299,6 +300,19 @@ function rotationFixture() {
   return workspace;
 }
 const rotationInputs = { INPUT_RESUME_HEADLINE: '', INPUT_RESUME_PATH: '' };
+
+test('a manual configured-folder update sends that resume and the next headline, then normal rotation continues', async () => {
+  const workspace=rotationFixture(),other=path.join(workspace,'extra');mkdirSync(other);
+  writeFileSync(path.join(other,'C Requested.pdf'),readFileSync(pdf));writeFileSync(path.join(other,'D Next.docx'),ooxmlDocx);
+  const file=path.join(workspace,'rotation.json'),settings=JSON.parse(readFileSync(file,'utf8'));settings.resumeFolders=[other];writeFileSync(file,JSON.stringify(settings),{mode:0o600});
+  assert.equal((await run('both','success',rotationInputs,workspace)).code,0);
+  const result=await run('both','success',rotationInputs,workspace,{requireBothRotation:true,resumeFolder:other});
+  assert.equal(result.code,0,result.output);assert.equal(JSON.parse(result.received[1].body).profile.resumeHeadline,'Synthetic headline two');assert.ok(result.received[2].body.includes('filename="C Requested.pdf"'));privateLogs(result.output);
+  const normal=await run('both','success',rotationInputs,workspace);
+  assert.equal(normal.code,0,normal.output);assert.equal(JSON.parse(normal.received[1].body).profile.resumeHeadline,'Synthetic headline three');assert.ok(normal.received[2].body.includes('filename="D Next.docx"'));
+  const rejected=await run('both','success',rotationInputs,workspace,{requireBothRotation:true,resumeFolder:workspace});
+  assert.equal(rejected.code,1);assert.equal(rejected.destinations.length,0);
+});
 
 test('multiple resume folders upload PDF and DOCX in source order with safe original names', async () => {
   const workspace = rotationFixture();

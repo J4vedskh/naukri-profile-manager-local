@@ -67,6 +67,8 @@ If you move the checkout or Node installation, rerun the native installer to upd
 
 ## 6. Safe failure handling
 
+For a deliberate extra combined update from one already configured folder, run `npm run update -- --resume-folder "C:\Your\Configured Resume Folder"`. This manual option uploads the next resume from that folder and the next headline. It preserves the full configured folder list and resumes the normal combined cursor after success. It may run again within the same hour because it is an explicit manual request; hourly runs still deduplicate normally. Pending-review and overlap guards still apply. Use `--check --resume-folder "C:\Your\Configured Resume Folder"` with `node script/run-local.mjs` for validation without an upload.
+
 - Do not automatically retry a failed or interrupted update. Check the fixed error category/status without exposing private values.
 - `.naukri-hourly-pending` blocks further automatic attempts after uncertainty. `.naukri-rotation/update.lock` can remain after a killed process. Do not remove either until the user has checked the real Naukri result and confirmed no updater is running.
 - Exit code 2 means accepted requests may already have changed the profile while local state needs review. Do not resend blindly.

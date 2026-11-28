@@ -17,7 +17,7 @@ function readResume(filename        )         {
   return bytes;
 }
 
-export async function run(options                                    = {})                {
+export async function run(options                                                           = {})                {
   let stage = 'validation';
   let rotation                                  ;
   try {
@@ -31,7 +31,7 @@ export async function run(options                                    = {})      
     if (!['headline', 'resume', 'both'].includes(mode)) throw new Error('Invalid mode');
     const settings = readRotationSettings(process.cwd());
     if (options.requireBothRotation && (mode !== 'both' || !settings.enabled || !configuredResumeFolders(settings).length || !settings.headlines.length)) throw new Error('Both rotating sources required');
-    rotation = beginRotation(settings, { username, profileId, mode }, process.cwd());
+    rotation = beginRotation(settings, { username, profileId, mode }, process.cwd(), options);
     headline = rotation?.headline ?? headline;
     if ((mode === 'headline' || mode === 'both') && (!headline || headline.length > 250 || isPlaceholder(headline))) throw new Error('Invalid headline');
     let resume                    ;

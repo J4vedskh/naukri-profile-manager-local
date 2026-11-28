@@ -1,12 +1,13 @@
 import { readLocalConfig } from './local-config.mjs';
-import { readRotationSettings, configuredResumeFolders } from './rotation-settings.mjs';
+import { readRotationSettings, configuredResumeFolders, selectedResumeFolder } from './rotation-settings.mjs';
+import { parseArgs } from 'node:util';
 import { readLocalBytes, localPath } from './local-files.mjs';
 import { openSync, writeFileSync, closeSync, unlinkSync, lstatSync, fstatSync, fsyncSync, renameSync, realpathSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 
-async function automaticRun(root) {
+async function automaticRun(root, resumeFolder) {
   const pending = join(root, '.naukri-hourly-pending');
   const lastFile = join(root, '.naukri-hourly-last-success.json');
   let fd;
@@ -36,12 +37,14 @@ async function automaticRun(root) {
   if (previous) {
     if (previous.version !== 1 || !Number.isSafeInteger(previous.slot) || !Number.isSafeInteger(previous.startedAt) || previous.slot < 0 || previous.startedAt < 0) throw new Error('Invalid automatic run record');
     if (previous.slot > slot || previous.startedAt > startedAt) throw new Error('Clock needs review');
-    if (previous.slot === slot || startedAt - previous.startedAt < 300000) {
+    // An explicit local manual request may run again this hour. It still uses
+    // the same exclusive pending guard and records success for the scheduler.
+    if (resumeFolder === undefined && (previous.slot === slot || startedAt - previous.startedAt < 300000)) {
       console.log('Hourly update already completed for this interval. No request was sent.'); release(); return;
     }
   }
   const { run } = await import('../dist/main.js');
-  await run({ requireBothRotation: true });
+  await run({ requireBothRotation: true, resumeFolder });
   if (process.exitCode) return; // Failures keep the guard; never replay blindly.
   const temporary = join(root, '.naukri-hourly-last-success.' + randomBytes(12).toString('hex') + '.tmp');
   let output;
@@ -64,15 +67,17 @@ async function automaticRun(root) {
 try {
   const root = realpathSync(fileURLToPath(new URL('../', import.meta.url)));
   process.chdir(root);
-  if (process.argv.slice(2).some(arg => arg !== '--rotating-both')) throw new Error('Unsupported option');
-  const automated = process.argv.includes('--rotating-both');
+  const { values: flags } = parseArgs({ options: { 'rotating-both': { type: 'boolean' }, 'resume-folder': { type: 'string' } } });
+  const resumeFolder = flags['resume-folder'];
+  const automated = flags['rotating-both'] || resumeFolder !== undefined;
   if (automated) {
     const rotation = readRotationSettings(root);
     if (!rotation.enabled || !configuredResumeFolders(rotation).length || !rotation.headlines.length) throw new Error('Both rotation sources required');
+    selectedResumeFolder(rotation, resumeFolder);
   }
   const values = readLocalConfig(new URL('../.env', import.meta.url));
   Object.assign(process.env, values, automated ? { INPUT_MODE: 'both' } : {});
-  if (automated) await automaticRun(root);
+  if (automated) await automaticRun(root, resumeFolder);
   else await import('../dist/index.js');
 } catch {
   console.error('Local update could not start. Check private configuration and runtime files.');

@@ -1,16 +1,19 @@
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
 import { readLocalConfig, childEnvironment } from './local-config.mjs';
-import { readRotationSettings, configuredResumeFolders } from './rotation-settings.mjs';
+import { readRotationSettings, configuredResumeFolders, selectedResumeFolder } from './rotation-settings.mjs';
 
 try {
-  if (process.argv.slice(2).some(arg => !['--check', '--rotating-both'].includes(arg))) throw new Error('Unsupported option');
+  const { values: flags } = parseArgs({ options: { check: { type: 'boolean' }, 'rotating-both': { type: 'boolean' }, 'resume-folder': { type: 'string' } } });
+  const requestedFolder = flags['resume-folder'];
   const root = new URL('../', import.meta.url);
-  if (process.argv.includes('--check')) {
+  if (flags.check) {
     readLocalConfig(new URL('../.env', import.meta.url));
-    if (process.argv.includes('--rotating-both')) {
+    if (flags['rotating-both'] || requestedFolder !== undefined) {
       const rotation = readRotationSettings(fileURLToPath(root));
       if (!rotation.enabled || !configuredResumeFolders(rotation).length || !rotation.headlines.length) throw new Error('Both rotation sources required');
+      selectedResumeFolder(rotation, requestedFolder);
     }
     console.log('Local configuration validated. No network request was made. Discord is disabled.');
   }
@@ -18,7 +21,8 @@ try {
     // Read credentials only inside the clean child, never in spawn options:
     // NODE_DEBUG=child_process in this parent can dump those options verbatim.
     const arguments_ = [fileURLToPath(new URL('script/update-local.mjs', root))];
-    if (process.argv.includes('--rotating-both')) arguments_.push('--rotating-both');
+    if (flags['rotating-both']) arguments_.push('--rotating-both');
+    if (requestedFolder !== undefined) arguments_.push('--resume-folder', requestedFolder);
     const child = spawn(process.execPath, arguments_, {
       cwd: fileURLToPath(root), env: childEnvironment({}), stdio: 'inherit', shell: false
     });

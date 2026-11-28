@@ -1,8 +1,8 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { opendirSync, lstatSync, fstatSync, realpathSync, mkdirSync, openSync, writeFileSync, closeSync, renameSync, unlinkSync, fsyncSync } from 'node:fs';
-import { join, extname, basename } from 'node:path';
+import { join, extname, basename, dirname } from 'node:path';
 import { localPath, readLocalBytes } from '../../script/local-files.mjs';
-import { configuredResumeFolders } from '../../script/rotation-settings.mjs';
+import { configuredResumeFolders, selectedResumeFolder } from '../../script/rotation-settings.mjs';
 
                                                                                                              
                                                                         
@@ -54,9 +54,11 @@ function readState(filename        )        {
   return value;
 }
 
-export function beginRotation(settings          , identity          , directory        ) {
+export function beginRotation(settings          , identity          , directory        , options                            = {}) {
   const folders = configuredResumeFolders(settings);
+  const requestedFolder = selectedResumeFolder(settings, options.resumeFolder);
   const useResume = settings.enabled && identity.mode !== 'headline' && folders.length > 0;
+  if (requestedFolder && !useResume) throw new Error('Resume rotation required');
   const useHeadline = settings.enabled && identity.mode !== 'resume' && settings.headlines.length > 0;
   if (!useResume && !useHeadline) return undefined;
   const root = localPath(join(realpathSync(directory), '.naukri-rotation'), true, false);
@@ -101,7 +103,9 @@ export function beginRotation(settings          , identity          , directory 
         return [process.platform === 'win32' ? folder.toLowerCase() : folder, String(metadata.dev), String(metadata.ino)].join('\0');
       }).join('\0');
     }
-    const resumePath = useResume ? choose('resume', files, folderSource) : undefined;
+    const selectedFiles = requestedFolder ? files.filter(file => process.platform === 'win32' ? dirname(file).toLowerCase() === requestedFolder.toLowerCase() : dirname(file) === requestedFolder) : files;
+    if (useResume && !selectedFiles.length) throw new Error('Requested folder has no resume candidates');
+    const resumePath = useResume ? choose('resume', selectedFiles, folderSource) : undefined;
     const headline = useHeadline ? choose('headline', settings.headlines, 'ordered-headlines') : undefined;
     let committed = false;
     function commit() {
