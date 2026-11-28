@@ -1,7 +1,7 @@
 import { readFileSync, openSync, fstatSync, closeSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { readRotationSettings } from './rotation-settings.mjs';
+import { readRotationSettings, configuredResumeFolders } from './rotation-settings.mjs';
 import { isPlaceholder } from './input-validation.mjs';
 
 const inputKeys = new Set(['INPUT_USERNAME', 'INPUT_PASSWORD', 'INPUT_PROFILE_ID', 'INPUT_MODE', 'INPUT_RESUME_HEADLINE', 'INPUT_RESUME_PATH']);
@@ -30,7 +30,7 @@ export function readLocalConfig(filename) {
   const required = ['INPUT_USERNAME', 'INPUT_PASSWORD', 'INPUT_PROFILE_ID'];
   const rotation = readRotationSettings(dirname(filename instanceof URL ? fileURLToPath(filename) : resolve(filename)));
   const hasHeadlines = rotation.enabled && rotation.headlines.length > 0;
-  const hasFolder = rotation.enabled && !!rotation.resumeFolder;
+  const hasFolder = rotation.enabled && configuredResumeFolders(rotation).length > 0;
   if (mode !== 'resume' && !hasHeadlines) required.push('INPUT_RESUME_HEADLINE');
   if (mode !== 'headline' && !hasFolder) required.push('INPUT_RESUME_PATH');
   if (required.some(key => isPlaceholder(values[key]))) throw new Error('Replace placeholders');

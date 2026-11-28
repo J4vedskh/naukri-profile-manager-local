@@ -300,6 +300,24 @@ function rotationFixture() {
 }
 const rotationInputs = { INPUT_RESUME_HEADLINE: '', INPUT_RESUME_PATH: '' };
 
+test('multiple resume folders upload PDF and DOCX in source order with safe original names', async () => {
+  const workspace = rotationFixture();
+  const other = path.join(workspace, 'extra'); mkdirSync(other);
+  writeFileSync(path.join(other, 'C Extra.pdf'), readFileSync(pdf));
+  writeFileSync(path.join(other, 'D Extra.docx'), ooxmlDocx);
+  const file = path.join(workspace, 'rotation.json');
+  const settings = JSON.parse(readFileSync(file, 'utf8')); settings.resumeFolders = [other];
+  writeFileSync(file, JSON.stringify(settings), {mode:0o600});
+  for (const [i, filename] of ['A Candidate.pdf','B Candidate.docx','C Extra.pdf','D Extra.docx','A Candidate.pdf'].entries()) {
+    const result = await run('both', 'success', rotationInputs, workspace);
+    assert.equal(result.code, 0, result.output);
+    assert.equal(JSON.parse(result.received[1].body).profile.resumeHeadline, settings.headlines[i % settings.headlines.length]);
+    assert.ok(result.received[2].body.includes(`filename="${filename}"`));
+    for (const value of [filename, other, ...settings.headlines]) assert.equal(result.output.includes(value), false);
+    privateLogs(result.output);
+  }
+});
+
 test('folder resumes and multiple headlines rotate independently across successful processes', async () => {
   const workspace = rotationFixture();
   for (const [headline, filename] of [

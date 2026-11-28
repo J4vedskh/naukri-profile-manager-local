@@ -19,9 +19,9 @@ The remaining sections document manual setup and recovery. Once installed, the h
 
 Run `npm run rotation:setup`, or double-click `script/setup-rotation.cmd`.
 
-Select the dedicated local folder with the PDF/DOCX resumes you actually want uploaded. Enter one headline per line, in the desired order. Save the settings.
+Enter one or more dedicated local folders (one per line) containing the PDF/DOCX resumes you want uploaded. The Add folder button appends a folder. Enter one headline per line, in the desired order. Save the settings.
 
-Resumes rotate alphabetically; headlines rotate independently. Subfolders, symlinks, hidden files, Word temporary files and unsupported extensions are ignored. Up to 200 resume candidates / 1,000 folder entries and 100 headlines of 250 characters each are supported. Blank and exact duplicate headlines are ignored. An invalid selected document stops before login; it is not silently replaced by another file.
+Resumes rotate in folder order, alphabetically within each folder; headlines rotate independently. Existing `resumeFolder` settings remain supported; `resumeFolders` adds up to 20 total folders. Each folder must contain a supported resume. Duplicate folder paths are read once, and identical filenames in different folders remain separate choices. Adding or reordering folders starts a new resume cycle; it does not reset the headline cursor. Subfolders, symlinks, hidden files, Word temporary files and unsupported extensions are ignored. Up to 200 resume candidates / 1,000 folder entries in total across all folders and 100 headlines of 250 characters each are supported. Blank and exact duplicate headlines are ignored. An invalid selected document stops before login; it is not silently replaced by another file.
 
 ## 3. Private Naukri settings
 

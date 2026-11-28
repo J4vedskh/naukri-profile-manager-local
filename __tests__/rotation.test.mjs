@@ -4,7 +4,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, rmSync, readFileSync, existsSync
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { beginRotation, resumeCandidates } from '../dist/utils/rotation.js';
-import { readRotationSettings } from '../script/rotation-settings.mjs';
+import { readRotationSettings, configuredResumeFolders } from '../script/rotation-settings.mjs';
 import { localPath } from '../script/local-files.mjs';
 import { readLocalConfig } from '../script/local-config.mjs';
 import fs from 'node:fs';
@@ -114,4 +114,56 @@ test('UNC and device paths are rejected before filesystem inspection on Windows'
 test('POSIX symbolic links cannot be used for rotation inputs', { skip: process.platform === 'win32' }, () => fixture((root, folder) => {
   const link = path.join(root, 'link'); symlinkSync(folder, link, 'dir');
   assert.throws(() => resumeCandidates(link));
+}));
+
+test('multiple folders rotate independently from headlines and distinguish identical basenames', () => fixture((root, folder, settings, identity) => {
+  const other = path.join(root, 'other'); mkdirSync(other);
+  writeFileSync(path.join(other, 'A.pdf'), 'different fixture');
+  settings.resumeFolders = [other];
+  for (const [file, headline] of [[path.join(folder, 'A.pdf'), 'One'], [path.join(folder, 'b.docx'), 'Two'], [path.join(other, 'A.pdf'), 'Three'], [path.join(folder, 'A.pdf'), 'One']]) {
+    let lease = beginRotation(settings, identity, root);
+    assert.equal(lease.resumePath, file); assert.equal(lease.headline, headline); lease.close();
+    lease = beginRotation(settings, identity, root);
+    assert.equal(lease.resumePath, file); lease.commit(); lease.close();
+  }
+  const state = readFileSync(path.join(root, '.naukri-rotation/state.json'), 'utf8');
+  for (const value of [folder, other, 'A.pdf', 'One']) assert.equal(state.includes(value), false);
+}));
+
+test('duplicate canonical folders are read once and preserve legacy single-folder cursors', () => fixture((root, folder, settings, identity) => {
+  let lease = beginRotation(settings, identity, root); lease.commit(); lease.close();
+  settings.resumeFolders = [path.join(folder, '.')];
+  assert.equal(resumeCandidates([folder, path.join(folder, '.')]).length, 2);
+  lease = beginRotation(settings, identity, root);
+  assert.equal(path.basename(lease.resumePath), 'b.docx'); lease.close();
+}));
+
+test('additional-folder-only settings work with launcher validation and reject invalid folder lists', () => fixture((root, folder) => {
+  const config = path.join(root, 'rotation.json');
+  writeFileSync(config, JSON.stringify({ enabled: true, resumeFolders: [folder, folder], headlines: ['One'] }), { mode: 0o600 });
+  const settings = readRotationSettings(root);
+  assert.deepEqual(configuredResumeFolders(settings), [folder]);
+  const file = path.join(root, '.env');
+  writeFileSync(file, 'INPUT_USERNAME=fake@example.invalid\nINPUT_PASSWORD=fake-password\nINPUT_PROFILE_ID=123\nINPUT_MODE=both\n', { mode: 0o600 });
+  assert.equal(readLocalConfig(file).INPUT_MODE, 'both');
+  for (const resumeFolders of ['bad', [null], ['x\ny'], ['x'.repeat(4097)], Array(21).fill(folder)]) {
+    writeFileSync(config, JSON.stringify({ enabled: true, resumeFolders }), { mode: 0o600 });
+    assert.throws(() => readRotationSettings(root));
+  }
+}));
+
+test('candidate and directory entry caps apply across the entire folder list', () => fixture((root, folder) => {
+  const other = path.join(root, 'other'); mkdirSync(other);
+  for (let i=0;i<199;i++) writeFileSync(path.join(other, `${i}.pdf`), 'fixture');
+  assert.throws(() => resumeCandidates([folder, other]), /Too many resumes/);
+  for (let i=0;i<199;i++) unlinkSync(path.join(other, `${i}.pdf`));
+  writeFileSync(path.join(other, 'C.pdf'), 'fixture');
+  for (let i=0;i<500;i++) {writeFileSync(path.join(folder, `${i}.txt`), '');writeFileSync(path.join(other, `${i}.txt`), '');}
+  assert.throws(() => resumeCandidates([folder, other]), /too many entries/);
+}));
+
+test('an invalid additional folder fails closed and releases its rotation lock', () => fixture((root, _folder, settings, identity) => {
+  settings.resumeFolders = [path.join(root, 'missing')];
+  assert.throws(() => beginRotation(settings, identity, root));
+  assert.equal(existsSync(path.join(root, '.naukri-rotation/update.lock')), false);
 }));

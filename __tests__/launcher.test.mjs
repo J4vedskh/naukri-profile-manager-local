@@ -77,6 +77,15 @@ test('the recurring entry forces both mode while keeping credentials out of pare
   assert.equal(existsSync(path.join(directory, '.naukri-hourly-pending')), false);
 }));
 
+test('the hourly launcher accepts a folder list without a legacy primary folder', () => fixture(directory => {
+  scheduledFixture(directory, 'export async function run(options){if(!options.requireBothRotation)throw new Error("Wrong mode");console.log("Synthetic multi-folder update completed")}');
+  writeFileSync(path.join(directory, 'rotation.json'), JSON.stringify({enabled:true,resumeFolders:[directory],headlines:['Synthetic headline']}), {mode:0o600});
+  const result = scheduledRun(directory);
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /Synthetic multi-folder update completed/);
+  assert.equal((result.stdout + result.stderr).includes('FAKE_PRIVATE_PASSWORD'), false);
+}));
+
 test('a recurring run with uncertain outcome blocks subsequent automatic attempts', () => fixture(directory => {
   scheduledFixture(directory, 'export async function run(){process.exitCode=2}');
   assert.equal(scheduledRun(directory).status, 2);

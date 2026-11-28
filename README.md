@@ -3,7 +3,7 @@
 Updates your own Naukri profile using local Node.js code. **No AI is used by the updater or the native Windows hourly task.** There are no third-party runtime packages to install.
 
 - Upload PDF or DOCX resumes with their original safe filenames.
-- Rotate resumes alphabetically from a local folder.
+- Rotate resumes from multiple local folders, in folder order and alphabetically within each.
 - Rotate multiple headlines independently, in the order you enter them.
 - Advance rotation only after a successful run; protect overlapping and uncertain runs.
 - Keep passwords, resumes, headlines and state on the device. Profile requests go only to the explicitly allowed Naukri HTTPS endpoints.

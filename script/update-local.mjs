@@ -1,5 +1,5 @@
 import { readLocalConfig } from './local-config.mjs';
-import { readRotationSettings } from './rotation-settings.mjs';
+import { readRotationSettings, configuredResumeFolders } from './rotation-settings.mjs';
 import { readLocalBytes, localPath } from './local-files.mjs';
 import { openSync, writeFileSync, closeSync, unlinkSync, lstatSync, fstatSync, fsyncSync, renameSync, realpathSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
@@ -68,7 +68,7 @@ try {
   const automated = process.argv.includes('--rotating-both');
   if (automated) {
     const rotation = readRotationSettings(root);
-    if (!rotation.enabled || !rotation.resumeFolder || !rotation.headlines.length) throw new Error('Both rotation sources required');
+    if (!rotation.enabled || !configuredResumeFolders(rotation).length || !rotation.headlines.length) throw new Error('Both rotation sources required');
   }
   const values = readLocalConfig(new URL('../.env', import.meta.url));
   Object.assign(process.env, values, automated ? { INPUT_MODE: 'both' } : {});

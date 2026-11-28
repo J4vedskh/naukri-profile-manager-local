@@ -4,7 +4,7 @@ import { uploadResume } from './api/uploadResume.js';
 import { updateResumeHeadline } from './api/updateResumeHeadline.js';
 import { safeRequestDiagnostic } from './utils/http.js';
 import { hasResumeFormat, resumeContentType } from './utils/resumeFormat.js';
-import { readRotationSettings } from '../script/rotation-settings.mjs';
+import { readRotationSettings, configuredResumeFolders } from '../script/rotation-settings.mjs';
 import { beginRotation } from './utils/rotation.js';
 import { readLocalBytes } from '../script/local-files.mjs';
 import { isPlaceholder } from '../script/input-validation.mjs';
@@ -30,7 +30,7 @@ export async function run(options: { requireBothRotation?: boolean } = {}): Prom
     if (!username || !password || !/^[A-Za-z0-9_-]{1,200}$/.test(profileId) || [username, password, profileId].some(isPlaceholder)) throw new Error('Invalid credentials or profile');
     if (!['headline', 'resume', 'both'].includes(mode)) throw new Error('Invalid mode');
     const settings = readRotationSettings(process.cwd());
-    if (options.requireBothRotation && (mode !== 'both' || !settings.enabled || !settings.resumeFolder || !settings.headlines.length)) throw new Error('Both rotating sources required');
+    if (options.requireBothRotation && (mode !== 'both' || !settings.enabled || !configuredResumeFolders(settings).length || !settings.headlines.length)) throw new Error('Both rotating sources required');
     rotation = beginRotation(settings, { username, profileId, mode }, process.cwd());
     headline = rotation?.headline ?? headline;
     if ((mode === 'headline' || mode === 'both') && (!headline || headline.length > 250 || isPlaceholder(headline))) throw new Error('Invalid headline');

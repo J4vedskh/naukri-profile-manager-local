@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { readLocalConfig, childEnvironment } from './local-config.mjs';
-import { readRotationSettings } from './rotation-settings.mjs';
+import { readRotationSettings, configuredResumeFolders } from './rotation-settings.mjs';
 
 try {
   if (process.argv.slice(2).some(arg => !['--check', '--rotating-both'].includes(arg))) throw new Error('Unsupported option');
@@ -10,7 +10,7 @@ try {
     readLocalConfig(new URL('../.env', import.meta.url));
     if (process.argv.includes('--rotating-both')) {
       const rotation = readRotationSettings(fileURLToPath(root));
-      if (!rotation.enabled || !rotation.resumeFolder || !rotation.headlines.length) throw new Error('Both rotation sources required');
+      if (!rotation.enabled || !configuredResumeFolders(rotation).length || !rotation.headlines.length) throw new Error('Both rotation sources required');
     }
     console.log('Local configuration validated. No network request was made. Discord is disabled.');
   }
