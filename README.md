@@ -10,7 +10,13 @@ Updates your own Naukri profile using local Node.js code. **No AI is used by the
 
 ## Install without an AI assistant
 
-1. Obtain this private repository using your own GitHub access. A normal Git clone is recommended.
+1. Clone the permanent private profile-updater repository using your own GitHub access:
+
+   ```powershell
+   git clone https://github.com/J4vedskh/naukri-profile-manager-local.git
+   ```
+
+   Its default branch contains this resume and headline updater. The separate [Naukri applications runner](https://github.com/J4vedskh/naukri-applications-windows) has its own repository, local browser profile, daily application allowance and Windows task.
 2. Install **Node.js LTS 24+** using the official Windows MSI from https://nodejs.org/en/download if it is not already installed.
 3. Double-click **`setup.cmd`**. With Node already available in your trusted terminal, you can instead run **`npm run setup`**.
 
@@ -18,9 +24,9 @@ The wizard checks prerequisites, opens private rotation/credential windows, vali
 
 PowerShell 7 is needed for the local forms. If absent, setup offers an explicit install using a verified Microsoft WinGet executable and the official source. If the package manager is unavailable or blocked, install PowerShell 7 from Microsoft manually and rerun. No execution or credential-storage policy is weakened.
 
-Passwords are entered only in local windows. The native task is registered disabled first and enabled only after you confirm other schedulers/devices are stopped. If a pending or active update is detected, setup stops for review. Cancelling a window does not replace a working private configuration.
+Passwords are entered only in local windows. The native task is registered disabled first and enabled only after you confirm that no other scheduler or device is updating this Naukri profile's resume or headline. The separate applications runner can remain scheduled because it applies to jobs and does not update profile content. If a pending or active profile update is detected, setup stops for review. Cancelling a window does not replace a working private configuration.
 
-For **signed-in/locked-screen** operation, no Windows password is stored. **Signed-out** operation is offered only when Windows policy permits it and requires a local Windows account-password prompt. Keep the PC awake. Only one device/scheduler should update the account.
+For **signed-in/locked-screen** operation, no Windows password is stored. **Signed-out** operation is offered only when Windows policy permits it and requires a local Windows account-password prompt. The first profile update is scheduled for the next whole local hour. Windows may make one catch-up attempt when the PC becomes available after a missed run. Only one device or scheduler should update this profile's resume or headline.
 
 Run **`npm run doctor`** for a read-only check of prerequisites, file presence, pending-review status and task metadata. It never prints passwords, headlines or resume contents. Detailed manual steps and recovery instructions are in **[SETUP.md](SETUP.md)**.
 

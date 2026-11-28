@@ -16,7 +16,7 @@ async function install({platform,nodeVersion,hasPending,hasSettings,execute,ask,
   const initial=await call('task-status');
   if(initial.exists&&([2,4].includes(initial.state)||initial.runningInstances>0))throw new Error('An update is queued or running. Wait for it to finish before setup.');
   if(initial.exists&&!initial.matchesCurrentCheckout&&!await ask('replaceCheckout'))return{status:'cancelled'};
-  print('Stop any Codex, cron, other-device or duplicate scheduler for this account before continuing. This wizard does not control those schedules.');
+  print('Stop any other scheduler or device that updates this Naukri profile\'s resume or headline before continuing. The separate job-applications runner can remain scheduled.');
   if(!await ask('otherSchedulersStopped'))return{status:'cancelled'};
   if(initial.exists&&initial.enabled){print('Pausing this tool’s native task during setup. It stays disabled if setup is cancelled.');await call('task-disable');}
   const paused=await call('task-status');

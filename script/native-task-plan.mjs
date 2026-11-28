@@ -25,6 +25,36 @@ export function createNativeTaskSpec({ root, node, systemRoot, now = new Date(),
   };
 }
 
+// Used by the installer and the in-memory scheduler-definition test. It only
+// creates an ITaskDefinition. Registration and credential prompting remain in
+// nativeTaskProgram below.
+export const nativeTaskDefinitionProgram = String.raw`
+  $definition=$service.NewTask(0)
+  $definition.RegistrationInfo.Description=$spec.tag
+  $definition.RegistrationInfo.Author='Local Naukri Profile Manager'
+  $definition.Principal.UserId=$sid
+  $definition.Principal.RunLevel=0
+  $definition.Principal.LogonType=$(if($spec.logon -eq 'Password'){1}else{3})
+  $definition.Settings.Enabled=(-not $spec.disabled)
+  $definition.Settings.Hidden=$true
+  $definition.Settings.MultipleInstances=2
+  $definition.Settings.ExecutionTimeLimit=$spec.executionLimit
+  $definition.Settings.StartWhenAvailable=$true
+  $definition.Settings.DisallowStartIfOnBatteries=$false
+  $definition.Settings.StopIfGoingOnBatteries=$false
+  $definition.Settings.WakeToRun=$false
+  $definition.Settings.RestartCount=0
+  $trigger=$definition.Triggers.Create(1)
+  $trigger.StartBoundary=[DateTimeOffset]::Parse($spec.firstRun).LocalDateTime.ToString('s')
+  $trigger.Enabled=$true
+  $trigger.Repetition.Interval=$spec.interval
+  $trigger.Repetition.StopAtDurationEnd=$false
+  $action=$definition.Actions.Create(0)
+  $action.Path=$spec.execute
+  $action.Arguments=$spec.arguments
+  $action.WorkingDirectory=$spec.workingDirectory
+`;
+
 // A fixed native Task Scheduler API program. Configuration contains paths and
 // scheduling options only; neither password ever crosses this JSON interface.
 export const nativeTaskProgram = String.raw`
@@ -93,30 +123,7 @@ try {
     $policy=Get-ItemProperty -LiteralPath 'HKLM:/SYSTEM/CurrentControlSet/Control/Lsa' -Name DisableDomainCreds -ErrorAction SilentlyContinue
     if($policy.DisableDomainCreds -eq 1){Emit @{error='WINDOWS_CREDENTIAL_STORAGE_BLOCKED_BY_POLICY';code=1312};exit 2}
   }
-  $definition=$service.NewTask(0)
-  $definition.RegistrationInfo.Description=$spec.tag
-  $definition.RegistrationInfo.Author='Local Naukri Profile Manager'
-  $definition.Principal.UserId=$sid
-  $definition.Principal.RunLevel=0
-  $definition.Principal.LogonType=$(if($spec.logon -eq 'Password'){1}else{3})
-  $definition.Settings.Enabled=(-not $spec.disabled)
-  $definition.Settings.Hidden=$true
-  $definition.Settings.MultipleInstances=2
-  $definition.Settings.ExecutionTimeLimit=$spec.executionLimit
-  $definition.Settings.StartWhenAvailable=$true
-  $definition.Settings.DisallowStartIfOnBatteries=$false
-  $definition.Settings.StopIfGoingOnBatteries=$false
-  $definition.Settings.WakeToRun=$false
-  $definition.Settings.RestartCount=0
-  $trigger=$definition.Triggers.Create(1)
-  $trigger.StartBoundary=[DateTimeOffset]::Parse($spec.firstRun).LocalDateTime.ToString('s')
-  $trigger.Enabled=$true
-  $trigger.Repetition.Interval=$spec.interval
-  $trigger.Repetition.StopAtDurationEnd=$false
-  $action=$definition.Actions.Create(0)
-  $action.Path=$spec.execute
-  $action.Arguments=$spec.arguments
-  $action.WorkingDirectory=$spec.workingDirectory
+${nativeTaskDefinitionProgram}
   if ($spec.logon -eq 'Password') {
     $credential=Get-Credential -UserName $identity.Name -Message 'Enter your Windows account password for the native hourly task to run after sign-out. This is NOT your Naukri password.'
     if ($null -eq $credential) { throw 'Local Windows credential entry cancelled' }

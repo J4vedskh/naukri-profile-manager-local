@@ -1,10 +1,12 @@
 @echo off
-setlocal DisableDelayedExpansion
+setlocal EnableExtensions DisableDelayedExpansion
+set "NODE_OPTIONS="
+set "NODE_PATH="
 set "NODE_EXE=%ProgramFiles%\nodejs\node.exe"
 if not exist "%NODE_EXE%" goto manual
 "%NODE_EXE%" -e "process.exit(Number(process.versions.node.split('.')[0])>=24?0:1)" >nul 2>nul
 if errorlevel 1 goto manual
-pushd "%~dp0"
+pushd "%~dp0" || exit /b 1
 "%NODE_EXE%" "%~dp0script\install.mjs" %*
 set "SETUP_RESULT=%ERRORLEVEL%"
 popd

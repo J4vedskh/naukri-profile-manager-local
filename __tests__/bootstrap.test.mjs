@@ -7,7 +7,7 @@ import {spawnSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 
 test('Windows bootstrap uses the installed Node instead of a same-named checkout executable',{skip:process.platform!=='win32'||!existsSync(path.join(process.env.ProgramFiles||'C:/Program Files','nodejs/node.exe'))},()=>{
- const root=mkdtempSync(path.join(tmpdir(),'naukri-bootstrap-'));
+ const root=mkdtempSync(path.join(tmpdir(),'naukri bootstrap & test '));
  try{
   mkdirSync(path.join(root,'script'));
   copyFileSync(fileURLToPath(new URL('../setup.cmd',import.meta.url)),path.join(root,'setup.cmd'));

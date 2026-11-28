@@ -1,3 +1,4 @@
 * text=auto eol=lf
+*.cmd -text whitespace=trailing-space,space-before-tab,cr-at-eol
 
 dist/** -diff linguist-generated=true

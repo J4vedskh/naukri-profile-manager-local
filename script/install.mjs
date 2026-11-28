@@ -52,7 +52,7 @@ async function main(){
   }
   const questions={
    replaceCheckout:'A native task points to another checkout. Replace it with this checkout?',
-   otherSchedulersStopped:'Confirm other schedulers/devices are stopped, or none exist. Continue?',
+   otherSchedulersStopped:'Confirm other resume/headline updater schedulers or devices are stopped, or none exist. The separate applications runner may remain scheduled. Continue?',
    reuseSettings:'Private settings already exist. Reuse them without reopening their input windows?',
    activate:'Enable the verified native hourly task now?'
   };

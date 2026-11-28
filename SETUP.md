@@ -11,7 +11,8 @@ The remaining sections document manual setup and recovery. Once installed, the h
 - Use a trusted Windows device with Node.js 24+ and Git.
 - For private GUI setup, install a standard PowerShell 7 from Microsoft if it is not already installed. The setup helper can also reuse an existing Codex-bundled PowerShell, but Codex is optional.
 - Keep this checkout at a stable local path, for example `C:\Apps\NaukriUpdater`. The task records the current paths when installed.
-- Clone this private repository using your own GitHub sign-in. Never paste a GitHub token into chat.
+- Clone this private profile-updater repository using your own GitHub sign-in. The permanent clone URL is `https://github.com/J4vedskh/naukri-profile-manager-local.git`. Never paste a GitHub token into chat.
+- The separate applications runner is `https://github.com/J4vedskh/naukri-applications-windows.git`. It has separate local state and can run on the same PC.
 - Do not install npm packages: this project has no external package dependencies.
 
 ## 2. Private rotation settings
@@ -58,9 +59,9 @@ Enter your **Windows account password only in the local Windows prompt**. Window
 
 For signed-in-only execution, use `npm run task:install` instead. It does not need a Windows password and can run with the screen locked. The PC must be awake in either mode.
 
-The guided installer checks for queued/running updates and guards again after pausing an existing task, and before enabling one. The installer detects this checkout and Node's executable. The task is `NaukriProfileManager-Hourly`, repeats hourly without an end date, ignores overlapping instances and runs at limited privilege. Its command starts the hardened local combined-rotation runner. Installation does not run it immediately.
+The guided installer checks for queued/running updates and guards again after pausing an existing task, and before enabling one. The installer detects this checkout and Node's executable. The task is `NaukriProfileManager-Hourly`, repeats hourly without an end date, ignores overlapping instances and runs at limited privilege. Its command starts the hardened local combined-rotation runner. Its first run is the next whole local hour. Windows may run one catch-up attempt when the PC becomes available after a missed trigger. Installation does not run it immediately.
 
-If replacing a Codex/cron/other schedule, install with `--disabled` first. Verify task status and `matchesCurrentCheckout: true`, pause the old schedule, then run `npm run task:enable`. Never leave two schedulers or two devices updating the same account.
+If replacing another profile-update schedule, install with `--disabled` first. Verify task status and `matchesCurrentCheckout: true`, pause the old profile-update schedule, then run `npm run task:enable`. Never leave two schedulers or two devices updating this Naukri profile's resume or headline. The separate applications runner can coexist because it applies to jobs rather than profile content.
 
 If you move the checkout or Node installation, rerun the native installer to update the paths. Another device needs its own local settings, resumes, Windows registration and private credentials. Cursor state is local, not synchronized through GitHub.
 
