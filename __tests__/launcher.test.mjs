@@ -1,10 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, copyFileSync, writeFileSync, rmSync, existsSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, copyFileSync, writeFileSync, readFileSync, rmSync, existsSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 function fixture(run) {
   const directory = mkdtempSync(path.join(tmpdir(), 'naukri-launcher-'));
@@ -138,4 +138,27 @@ test('manual folder selection cannot use unconfigured sources or bypass an uncer
   assert.equal(existsSync(path.join(directory,'.naukri-hourly-pending')),false);
   writeFileSync(path.join(directory,'.naukri-hourly-pending'),'Synthetic uncertain previous run',{mode:0o600});
   result=manual(directory);assert.equal(result.status,2);assert.match(result.stderr,/pending local review/);assert.equal(result.stdout.includes('MUST NOT RUN'),false);
+}));
+
+function clockRun(directory, startedAt) {
+  const entry=path.join(directory,'script/update-local.mjs');
+  const bootstrap=path.join(directory,'clock-bootstrap.mjs');
+  writeFileSync(bootstrap,`Date.now=()=>${startedAt};await import(${JSON.stringify(pathToFileURL(entry).href)});`);
+  return spawnSync(process.execPath,[bootstrap,'--rotating-both'],{encoding:'utf8',env:{PATH:process.env.PATH,SystemRoot:process.env.SystemRoot}});
+}
+
+test('a slow update crossing the hour records the completion hour and blocks another update in that hour', () => fixture(directory => {
+  const started=Date.UTC(2026,0,1,0,59,50),completed=Date.UTC(2026,0,1,1,0,20);
+  scheduledFixture(directory,`export async function run(){Date.now=()=>${completed};console.log('Synthetic remote update')}`);
+  assert.equal(clockRun(directory,started).status,0);
+  const saved=JSON.parse(readFileSync(path.join(directory,'.naukri-hourly-last-success.json'),'utf8'));
+  assert.equal(saved.completedAt,completed);assert.equal(saved.slot,Math.floor(completed/3600000));
+  const next=clockRun(directory,completed+60000);assert.equal(next.status,0,next.stderr);assert.match(next.stdout,/already completed/);assert.equal(next.stdout.includes('Synthetic remote update'),false);
+}));
+
+test('the cross-hour grace period starts at completion, including when network warm-up delayed the run', () => fixture(directory => {
+  const started=Date.UTC(2026,0,1,0,54),completed=Date.UTC(2026,0,1,0,59,50);
+  scheduledFixture(directory,`export async function run(){Date.now=()=>${completed};console.log('Synthetic remote update')}`);
+  assert.equal(clockRun(directory,started).status,0);
+  const next=clockRun(directory,completed+20000);assert.equal(next.status,0,next.stderr);assert.match(next.stdout,/already completed/);assert.equal(next.stdout.includes('Synthetic remote update'),false);
 }));

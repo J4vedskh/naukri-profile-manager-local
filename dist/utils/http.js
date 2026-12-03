@@ -2,7 +2,7 @@ import { request } from 'node:https';
 import { loginUrl, resumeHeadlineUrl, resumeUploadUrl } from './constants.js';
 
                                                                         
-                                                                                                                                         
+                                                                                                                                                               
 
 export class NaukriRequestError extends Error {
   operation           ;
@@ -19,9 +19,14 @@ export class NaukriRequestError extends Error {
 export function safeRequestDiagnostic(error         )                     {
   if (!(error instanceof NaukriRequestError)) return undefined;
   if (!['login', 'headline', 'file_upload', 'resume_update'].includes(error.operation) ||
-      !['HTTP_STATUS', 'TLS', 'DNS', 'TIMEOUT', 'NETWORK', 'RESPONSE_LIMIT', 'RESPONSE_INTERRUPTED', 'AUTH_COOKIES_MISSING'].includes(error.reason)) return undefined;
+      !['HTTP_STATUS', 'TLS', 'DNS', 'TIMEOUT', 'NETWORK', 'NETWORK_NOT_READY', 'RESPONSE_LIMIT', 'RESPONSE_INTERRUPTED', 'AUTH_COOKIES_MISSING'].includes(error.reason)) return undefined;
   const status = Number.isInteger(error.status) && error.status  >= 100 && error.status  <= 599 ? String(error.status) : 'none';
   return `Naukri request failed: operation=${error.operation}; reason=${error.reason}; status=${status}`;
+}
+
+export function isCertificateError(error         )          {
+  const code = (error                         )?.code || '';
+  return typeof code === 'string' && (code.startsWith('ERR_TLS_') || ['CERT_HAS_EXPIRED', 'DEPTH_ZERO_SELF_SIGNED_CERT', 'SELF_SIGNED_CERT_IN_CHAIN', 'UNABLE_TO_VERIFY_LEAF_SIGNATURE', 'UNABLE_TO_GET_ISSUER_CERT', 'UNABLE_TO_GET_ISSUER_CERT_LOCALLY', 'CERT_NOT_YET_VALID', 'CERT_REVOKED'].includes(code));
 }
 
 export function isAllowedEndpoint(value        )          {
@@ -63,12 +68,11 @@ export function postNaukri(url        , body        , headers                   
       response.on('aborted', () => reject(new NaukriRequestError(operation, 'RESPONSE_INTERRUPTED')));
       response.on('end', () => resolve({ cookies: response.headers['set-cookie'] || [] }));
     });
-    const deadline = setTimeout(() => { timedOut = true; req.destroy(); reject(new NaukriRequestError(operation, 'TIMEOUT')); }, 20000);
+    const deadline = setTimeout(() => { timedOut = true; req.destroy(); reject(new NaukriRequestError(operation, 'TIMEOUT')); }, operation === 'login' ? 45000 : 20000);
     req.on('close', () => clearTimeout(deadline));
     req.on('error', error => {
       const code = (error                         ).code || '';
-      const tlsCodes = ['CERT_HAS_EXPIRED', 'DEPTH_ZERO_SELF_SIGNED_CERT', 'SELF_SIGNED_CERT_IN_CHAIN', 'UNABLE_TO_VERIFY_LEAF_SIGNATURE', 'ERR_TLS_CERT_ALTNAME_INVALID', 'UNABLE_TO_GET_ISSUER_CERT_LOCALLY'];
-      const reason         = timedOut ? 'TIMEOUT' : tlsCodes.includes(code) ? 'TLS' : ['ENOTFOUND', 'EAI_AGAIN'].includes(code) ? 'DNS' : 'NETWORK';
+      const reason         = timedOut ? 'TIMEOUT' : isCertificateError(error) ? 'TLS' : ['ENOTFOUND', 'EAI_AGAIN'].includes(code) ? 'DNS' : 'NETWORK';
       reject(new NaukriRequestError(operation, reason));
     });
     req.end(body);

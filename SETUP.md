@@ -67,6 +67,10 @@ If you move the checkout or Node installation, rerun the native installer to upd
 
 ## 6. Safe failure handling
 
+After wake or reconnect, login first waits up to two minutes for a certificate-validated TLS connection to Naukri. Only credential-free handshakes may repeat during this wait. A certificate failure stops immediately. The login POST then has a 45-second deadline; profile requests keep their 20-second deadlines. No login, headline or resume POST is retried. `NETWORK_NOT_READY` means connection readiness failed before the login body was sent. Pending-review and duplicate-run guards remain in effect.
+
+Successful hourly runs record their completion hour and time. A slow run that crosses an hour boundary still blocks another run in its completion hour, and the five-minute cross-hour grace period starts at completion. Older success records remain supported.
+
 For a deliberate extra combined update from one already configured folder, run `npm run update -- --resume-folder "C:\Your\Configured Resume Folder"`. This manual option uploads the next resume from that folder and the next headline. It preserves the full configured folder list and resumes the normal combined cursor after success. It may run again within the same hour because it is an explicit manual request; hourly runs still deduplicate normally. Pending-review and overlap guards still apply. Use `--check --resume-folder "C:\Your\Configured Resume Folder"` with `node script/run-local.mjs` for validation without an upload.
 
 - Do not automatically retry a failed or interrupted update. Check the fixed error category/status without exposing private values.

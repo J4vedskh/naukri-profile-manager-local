@@ -1,6 +1,7 @@
 // Test-only transport: retain real HTTPS serialization, but route requests to
 // the loopback stand-in. Any unexpected logical destination fails closed.
 import https from 'node:https';
+import tls from 'node:tls';
 import http from 'node:http';
 import { readFileSync, appendFileSync } from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
@@ -8,6 +9,17 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 
 const request = https.request.bind(https);
+const connect = tls.connect.bind(tls);
+tls.connect = function (config) {
+  // Native https.request reaches this hook after its logical Naukri endpoint
+  // has already been checked and mapped to this exact loopback stand-in.
+  if (config.host === 'localhost' && Number(config.port) === Number(process.env.TEST_HTTPS_PORT) && config.servername === 'localhost') return connect(config);
+  assert.equal(config.host, 'www.naukri.com');
+  assert.equal(config.port, 443);
+  assert.equal(config.servername, 'www.naukri.com');
+  assert.equal(config.rejectUnauthorized, true);
+  return connect({ ...config, host: 'localhost', servername: 'localhost', port: Number(process.env.TEST_HTTPS_PORT), ca: process.env.TEST_UNTRUSTED_CERT ? undefined : readFileSync(process.env.TEST_HTTPS_CA) });
+};
 https.request = function (input, options, callback) {
   let config;
   if (typeof input === 'string' || input instanceof URL) {

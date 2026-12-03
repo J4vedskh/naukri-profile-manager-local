@@ -36,10 +36,12 @@ async function automaticRun(root, resumeFolder) {
   catch (error) { if (error.code !== 'ENOENT') throw error; }
   if (previous) {
     if (previous.version !== 1 || !Number.isSafeInteger(previous.slot) || !Number.isSafeInteger(previous.startedAt) || previous.slot < 0 || previous.startedAt < 0) throw new Error('Invalid automatic run record');
-    if (previous.slot > slot || previous.startedAt > startedAt) throw new Error('Clock needs review');
+    const previousCompletion = previous.completedAt ?? previous.startedAt;
+    if (!Number.isSafeInteger(previousCompletion) || previousCompletion < previous.startedAt) throw new Error('Invalid automatic completion record');
+    if (previous.slot > slot || previousCompletion > startedAt) throw new Error('Clock needs review');
     // An explicit local manual request may run again this hour. It still uses
     // the same exclusive pending guard and records success for the scheduler.
-    if (resumeFolder === undefined && (previous.slot === slot || startedAt - previous.startedAt < 300000)) {
+    if (resumeFolder === undefined && (previous.slot === slot || startedAt - previousCompletion < 300000)) {
       console.log('Hourly update already completed for this interval. No request was sent.'); release(); return;
     }
   }
@@ -49,9 +51,11 @@ async function automaticRun(root, resumeFolder) {
   const temporary = join(root, '.naukri-hourly-last-success.' + randomBytes(12).toString('hex') + '.tmp');
   let output;
   try {
+    const completedAt = Date.now();
+    if (completedAt < startedAt) throw new Error('Clock moved backwards');
     localPath(lastFile, true, false);
     output = openSync(temporary, 'wx', 0o600);
-    writeFileSync(output, JSON.stringify({ version: 1, slot, startedAt }) + '\n'); fsyncSync(output);
+    writeFileSync(output, JSON.stringify({ version: 1, slot: Math.floor(completedAt / 3600000), startedAt, completedAt }) + '\n'); fsyncSync(output);
     closeSync(output); output = undefined;
     renameSync(temporary, lastFile);
   } catch {

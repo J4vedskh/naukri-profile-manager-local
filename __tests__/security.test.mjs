@@ -101,7 +101,7 @@ async function run(mode, behavior = 'success', extra = {}, cwd = directory, runt
   let output = '';
   child.stdout.on('data', chunk => { output += chunk; });
   child.stderr.on('data', chunk => { output += chunk; });
-  const timer = setTimeout(() => child.kill(), behavior === 'timeout' ? 25000 : 15000);
+  const timer = setTimeout(() => child.kill(), behavior === 'timeout' ? 50000 : 15000);
   const code = await new Promise((resolve, reject) => { child.on('error', reject); child.on('close', resolve); });
   clearTimeout(timer);
   return { code, output, received: [...received], destinations: readFileSync(log, 'utf8').trim().split('\n').filter(Boolean).map(line => JSON.parse(line)) };
@@ -248,8 +248,9 @@ test('invalid server certificates are rejected even if an environment flag disab
   const result = await run('headline', 'success', { TEST_UNTRUSTED_CERT: '1', NODE_TLS_REJECT_UNAUTHORIZED: '0' });
   assert.equal(result.code, 1);
   assert.equal(result.received.length, 0);
-  assert.equal(result.destinations.length, 1);
-  assert.equal(result.destinations[0].rejectUnauthorized, true);
+  // Readiness now validates the certificate before sending even the login body.
+  assert.equal(result.destinations.length, 0);
+  assert.match(result.output, /operation=login; reason=TLS; status=none/);
   privateLogs(result.output);
 });
 

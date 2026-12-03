@@ -2,8 +2,10 @@ import { postNaukri, NaukriRequestError } from '../utils/http.js';
 import { createLoginHeaders } from '../utils/headers.js';
 import { loginUrl } from '../utils/constants.js';
                                                       
+import { waitForLoginNetwork } from '../utils/networkReady.js';
 
 export async function login(username        , password        )                        {
+  await waitForLoginNetwork();
   const response = await postNaukri(loginUrl, Buffer.from(JSON.stringify({ username, password })), createLoginHeaders());
   const values = new Map                ();
   for (const cookie of response.cookies) {
