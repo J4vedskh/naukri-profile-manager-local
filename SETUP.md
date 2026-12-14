@@ -67,6 +67,10 @@ If you move the checkout or Node installation, rerun the native installer to upd
 
 ## 6. Safe failure handling
 
+If Windows requires a web proxy and direct Naukri TCP connections time out, a private local `.naukri-network.json` containing `{"useWindowsSystemProxy":true}` enables the existing Windows-configured route. This option requires Windows and Node.js 24.5+. It changes no Windows settings. The file is excluded from Git. With no file, connections stay direct.
+
+This mode uses a dedicated native HTTPS agent for each allowed Naukri request. Only the proxy chosen by Windows for that exact Naukri hostname is used. Proxy environment variables, embedded proxy passwords, proxy authentication and extra certificate authorities are unsupported. TLS stays validated against public roots and the Naukri hostname. A proxy sees connection metadata; it does not receive plaintext Naukri passwords or resumes through the validated TLS tunnel. If proxy policy blocks the connection or its certificate cannot be validated, stop and ask your network administrator; do not bypass it.
+
 After wake or reconnect, login first waits up to two minutes for a certificate-validated TLS connection to Naukri. Only credential-free handshakes may repeat during this wait. A certificate failure stops immediately. The login POST then has a 45-second deadline; profile requests keep their 20-second deadlines. No login, headline or resume POST is retried. `NETWORK_NOT_READY` means connection readiness failed before the login body was sent. Pending-review and duplicate-run guards remain in effect.
 
 Successful hourly runs record their completion hour and time. A slow run that crosses an hour boundary still blocks another run in its completion hour, and the five-minute cross-hour grace period starts at completion. Older success records remain supported.

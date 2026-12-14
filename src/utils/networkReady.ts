@@ -2,9 +2,15 @@ import { connect } from 'node:tls';
 import { performance } from 'node:perf_hooks';
 import { loginUrl } from './constants.js';
 import { NaukriRequestError, isCertificateError } from './http.js';
+import { windowsProxyFor, probeSystemProxy, SystemProxyError } from './systemProxy.js';
 
 // Only TLS handshakes are repeated. No HTTP body, password or cookie is sent.
 export function probeLoginNetwork(timeoutMs: number): Promise<void> {
+  const started=performance.now();
+  try {
+    const host=new URL(loginUrl).hostname,proxy=windowsProxyFor(host);
+    if(proxy)return probeSystemProxy(host,proxy,Math.max(1,timeoutMs-(performance.now()-started))).catch(error=>{throw new NaukriRequestError('login',error instanceof SystemProxyError?error.reason:'NETWORK_NOT_READY',error instanceof SystemProxyError?error.status:undefined)});
+  } catch { return Promise.reject(new NaukriRequestError('login','PROXY_CONFIGURATION')); }
   return new Promise((resolve, reject) => {
     let settled = false;
     const host = new URL(loginUrl).hostname;
@@ -33,7 +39,7 @@ export async function waitForLoginNetwork(
     try { await probe(Math.min(10000, deadline - now())); return; }
     catch (error) {
       // Certificate failures are not a network warm-up problem. Never weaken TLS.
-      if (error instanceof NaukriRequestError && error.reason === 'TLS') throw error;
+      if (error instanceof NaukriRequestError && ['TLS','PROXY_STATUS','PROXY_CONFIGURATION'].includes(error.reason)) throw error;
     }
     const remaining = deadline - now();
     if (remaining > 0) await delay(Math.min(3000, remaining));

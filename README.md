@@ -59,7 +59,7 @@ Uploads accept PDF and DOCX up to 10 MiB. DOCX ZIP/XML structure, size, CRC and 
 
 Unsafe filename/header characters are sanitized and directory paths are excluded. Windows resume paths must be on the same trusted local drive as Node.js; network shares, device paths and links are unsupported. Do not use untrusted or shared-writable storage.
 
-TLS validation remains enabled. Redirects and proxy routing are not used by the updater. Server responses and credentials are not logged. Diagnostics contain only fixed operation/error categories and numeric status codes.
+TLS validation remains enabled and redirects are not followed. Direct connections are the default. An optional private `.naukri-network.json` can enable the Windows-configured proxy for the exact Naukri hosts; see SETUP.md. Arbitrary proxy environment variables remain ignored. Server responses and credentials are not logged. Diagnostics contain only fixed operation/error categories and numeric status codes.
 
 HTTP 200 is the acceptance criterion; check your Naukri profile to confirm the business result. Future Naukri API changes, MFA or CAPTCHA can require maintenance. Never disable safeguards or repeatedly retry an uncertain run. See SETUP.md for guard recovery.
 

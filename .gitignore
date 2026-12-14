@@ -62,6 +62,8 @@ typings/
 
 # dotenv environment variables file
 .env
+.naukri-network.json
+.naukri-network.json.*.tmp
 .env.test
 .env*
 !.env.example
