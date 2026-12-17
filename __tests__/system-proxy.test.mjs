@@ -5,11 +5,14 @@ import path from 'node:path';
 import {tmpdir} from 'node:os';
 import cp from 'node:child_process';
 import {syncBuiltinESMExports} from 'node:module';
+import {EventEmitter} from 'node:events';
 import https from 'node:https';
 import http from 'node:http';
 import net from 'node:net';
 import tls from 'node:tls';
 import {windowsProxyFor,validateProxy,createSystemProxyAgent,probeSystemProxy} from '../dist/utils/systemProxy.js';
+import {probeLoginNetwork} from '../dist/utils/networkReady.js';
+import {postNaukri} from '../dist/utils/http.js';
 
 function fixture(run){
   const previous=process.cwd(),root=fs.mkdtempSync(path.join(tmpdir(),'naukri-proxy-test-'));
@@ -46,6 +49,23 @@ test('a dedicated HTTPS agent uses only its explicit system route and public cer
   const agent=createSystemProxyAgent('www.naukri.com',validateProxy('http://proxy.invalid:8080'));
   try{assert.equal(agent.options.keepAlive,false);assert.equal(agent.options.maxCachedSessions,0);assert.equal(agent.options.ca===tls.rootCertificates,true);assert.deepEqual(agent.options.proxyEnv,{https_proxy:'http://proxy.invalid:8080/',http_proxy:'http://proxy.invalid:8080/',no_proxy:''});assert.throws(()=>createSystemProxyAgent('collector.invalid',new URL('http://proxy.invalid')))}finally{agent.destroy()}
 });
+test('temporary Windows startup/lookup failures are uncached and distinct from invalid configuration',{skip:process.platform!=='win32'},t=>fixture(root=>{
+  fs.writeFileSync(path.join(root,'.naukri-network.json'),'{"useWindowsSystemProxy":true}',{mode:0o600});let calls=0;
+  t.mock.method(cp,'spawnSync',(_shell,_args,options)=>{calls++;if(calls===1){assert.equal(options.timeout,1234);return{status:null,error:{code:'ETIMEDOUT'},stdout:''}}if(calls===2)return{status:11,stdout:''};if(calls===3)return{status:0,stdout:''};return{status:0,stdout:'"http://proxy.invalid:8080/"'}});syncBuiltinESMExports();
+  try{assert.throws(()=>windowsProxyFor('www.naukri.com',1234),e=>e.reason==='PROXY_RESOLUTION');for(let i=0;i<2;i++)assert.throws(()=>windowsProxyFor('www.naukri.com'),e=>e.reason==='PROXY_RESOLUTION');assert.equal(windowsProxyFor('www.naukri.com').hostname,'proxy.invalid');assert.equal(calls,4)}finally{t.mock.restoreAll();syncBuiltinESMExports()}
+}));
+test('failed direct warm-up discards a cached direct route before the next Windows lookup',{skip:process.platform!=='win32'},async t=>{
+  const previous=process.cwd(),root=fs.mkdtempSync(path.join(tmpdir(),'naukri-proxy-test-'));process.chdir(root);let calls=0;
+  fs.writeFileSync(path.join(root,'.naukri-network.json'),'{"useWindowsSystemProxy":true}',{mode:0o600});
+  t.mock.method(cp,'spawnSync',()=>({status:0,stdout:++calls===1?'null':'"http://proxy.invalid:8080/"'}));
+  t.mock.method(tls,'connect',()=>{const socket=new EventEmitter();socket.destroy=()=>socket.emit('close');queueMicrotask(()=>socket.emit('error',Object.assign(new Error('Synthetic unreachable route'),{code:'EHOSTUNREACH'})));return socket});syncBuiltinESMExports();
+  try{await assert.rejects(probeLoginNetwork(1000),e=>e.reason==='NETWORK_NOT_READY');assert.equal(windowsProxyFor('www.naukri.com').hostname,'proxy.invalid');assert.equal(calls,2)}finally{t.mock.restoreAll();syncBuiltinESMExports();process.chdir(previous);const resolved=fs.realpathSync(root);if(path.dirname(resolved)!==fs.realpathSync(tmpdir())||!path.basename(resolved).startsWith('naukri-proxy-test-')||fs.lstatSync(root).isSymbolicLink())throw Error('Unsafe cleanup path');fs.rmSync(resolved,{recursive:true,force:true})}
+});
+test('a proxy failure at a profile request stops without sending or retrying the POST',{skip:process.platform!=='win32'},t=>fixture(root=>{
+  fs.writeFileSync(path.join(root,'.naukri-network.json'),'{"useWindowsSystemProxy":true}',{mode:0o600});let resolutions=0,posts=0;
+  t.mock.method(cp,'spawnSync',()=>{resolutions++;return{status:11,stdout:''}});t.mock.method(https,'request',()=>{posts++;throw Error('No HTTP allowed')});syncBuiltinESMExports();
+  return assert.rejects(postNaukri('https://filevalidation.naukri.com/file',Buffer.from('FAKE_PRIVATE_BODY'),{}),e=>{assert.equal(resolutions,1);assert.equal(posts,0);return e.reason==='PROXY_RESOLUTION'}).finally(()=>{t.mock.restoreAll();syncBuiltinESMExports()});
+}));
 test('proxy policy/auth rejection stops at CONNECT without sending credentials',async()=>{
   let calls=0;const server=http.createServer();server.on('connect',(request,socket)=>{calls++;assert.equal(request.url,'www.naukri.com:443');assert.equal(request.headers['proxy-authorization'],undefined);assert.equal(request.headers.cookie,undefined);socket.end('HTTP/1.1 407 Proxy Authentication Required\r\nContent-Length: 0\r\n\r\n')});
   await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));

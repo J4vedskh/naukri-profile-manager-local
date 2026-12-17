@@ -3,7 +3,7 @@ import { loginUrl, resumeHeadlineUrl, resumeUploadUrl } from './constants.js';
 import { windowsProxyFor, createSystemProxyAgent, SystemProxyError } from './systemProxy.js';
 
                                                                         
-                                                                                                                                                                                                        
+                                                                                                                                                                                                                             
 
 export class NaukriRequestError extends Error {
   operation           ;
@@ -20,7 +20,7 @@ export class NaukriRequestError extends Error {
 export function safeRequestDiagnostic(error         )                     {
   if (!(error instanceof NaukriRequestError)) return undefined;
   if (!['login', 'headline', 'file_upload', 'resume_update'].includes(error.operation) ||
-      !['HTTP_STATUS', 'TLS', 'DNS', 'TIMEOUT', 'NETWORK', 'NETWORK_NOT_READY', 'PROXY_STATUS', 'PROXY_CONFIGURATION', 'RESPONSE_LIMIT', 'RESPONSE_INTERRUPTED', 'AUTH_COOKIES_MISSING'].includes(error.reason)) return undefined;
+      !['HTTP_STATUS', 'TLS', 'DNS', 'TIMEOUT', 'NETWORK', 'NETWORK_NOT_READY', 'PROXY_STATUS', 'PROXY_CONFIGURATION', 'PROXY_RESOLUTION', 'RESPONSE_LIMIT', 'RESPONSE_INTERRUPTED', 'AUTH_COOKIES_MISSING'].includes(error.reason)) return undefined;
   const status = Number.isInteger(error.status) && error.status  >= 100 && error.status  <= 599 ? String(error.status) : 'none';
   return `Naukri request failed: operation=${error.operation}; reason=${error.reason}; status=${status}`;
 }

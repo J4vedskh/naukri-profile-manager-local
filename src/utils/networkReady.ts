@@ -2,15 +2,18 @@ import { connect } from 'node:tls';
 import { performance } from 'node:perf_hooks';
 import { loginUrl } from './constants.js';
 import { NaukriRequestError, isCertificateError } from './http.js';
-import { windowsProxyFor, probeSystemProxy, SystemProxyError } from './systemProxy.js';
+import { windowsProxyFor, clearWindowsProxyRoute, probeSystemProxy, SystemProxyError } from './systemProxy.js';
 
 // Only TLS handshakes are repeated. No HTTP body, password or cookie is sent.
 export function probeLoginNetwork(timeoutMs: number): Promise<void> {
   const started=performance.now();
   try {
-    const host=new URL(loginUrl).hostname,proxy=windowsProxyFor(host);
-    if(proxy)return probeSystemProxy(host,proxy,Math.max(1,timeoutMs-(performance.now()-started))).catch(error=>{throw new NaukriRequestError('login',error instanceof SystemProxyError?error.reason:'NETWORK_NOT_READY',error instanceof SystemProxyError?error.status:undefined)});
-  } catch { return Promise.reject(new NaukriRequestError('login','PROXY_CONFIGURATION')); }
+    const host=new URL(loginUrl).hostname,proxy=windowsProxyFor(host,timeoutMs);
+    if(proxy)return probeSystemProxy(host,proxy,Math.max(1,timeoutMs-(performance.now()-started))).catch(error=>{
+      if(!(error instanceof SystemProxyError)||!['TLS','PROXY_STATUS','PROXY_CONFIGURATION'].includes(error.reason))clearWindowsProxyRoute(host);
+      throw new NaukriRequestError('login',error instanceof SystemProxyError?error.reason:'NETWORK_NOT_READY',error instanceof SystemProxyError?error.status:undefined);
+    });
+  } catch(error) { return Promise.reject(new NaukriRequestError('login',error instanceof SystemProxyError?error.reason:'PROXY_CONFIGURATION',error instanceof SystemProxyError?error.status:undefined)); }
   return new Promise((resolve, reject) => {
     let settled = false;
     const host = new URL(loginUrl).hostname;
@@ -22,10 +25,10 @@ export function probeLoginNetwork(timeoutMs: number): Promise<void> {
       socket.destroy();
       if (error) reject(error); else resolve();
     }
-    const timer = setTimeout(() => finish(new NaukriRequestError('login', 'NETWORK_NOT_READY')), timeoutMs);
+    const timer = setTimeout(() => {clearWindowsProxyRoute(host);finish(new NaukriRequestError('login', 'NETWORK_NOT_READY'));}, Math.max(1,timeoutMs-(performance.now()-started)));
     socket.once('secureConnect', () => finish(socket.authorized ? undefined : new NaukriRequestError('login', 'TLS')));
-    socket.once('error', error => finish(new NaukriRequestError('login', isCertificateError(error) ? 'TLS' : 'NETWORK_NOT_READY')));
-    socket.once('close', () => finish(new NaukriRequestError('login', 'NETWORK_NOT_READY')));
+    socket.once('error', error => {if(!isCertificateError(error))clearWindowsProxyRoute(host);finish(new NaukriRequestError('login', isCertificateError(error) ? 'TLS' : 'NETWORK_NOT_READY'));});
+    socket.once('close', () => {if(!settled){clearWindowsProxyRoute(host);finish(new NaukriRequestError('login', 'NETWORK_NOT_READY'));}});
   });
 }
 

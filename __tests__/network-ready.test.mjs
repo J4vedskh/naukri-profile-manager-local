@@ -28,6 +28,19 @@ test('certificate failures abort readiness immediately without another handshake
   assert.equal(attempts,1);assert.equal(delays,0);
 });
 
+test('temporary proxy lookup failure recovers inside readiness without an HTTP retry',async()=>{
+  let attempts=0,elapsed=0;
+  await waitForLoginNetwork(async()=>{if(++attempts===1)throw new NaukriRequestError('login','PROXY_RESOLUTION')},()=>elapsed,async ms=>{elapsed+=ms});
+  assert.equal(attempts,2);assert.equal(elapsed,3000);
+});
+test('invalid proxy configuration and proxy rejection stop readiness immediately',async()=>{
+  for(const reason of ['PROXY_CONFIGURATION','PROXY_STATUS']){
+    let attempts=0,delays=0;
+    await assert.rejects(waitForLoginNetwork(async()=>{attempts++;throw new NaukriRequestError('login',reason)},()=>0,async()=>{delays++}),e=>e.reason===reason);
+    assert.equal(attempts,1);assert.equal(delays,0);
+  }
+});
+
 test('the readiness probe uses only Naukri TLS with certificate validation and sends no application bytes', async t => {
   let writes=0,attempts=0,destroyed=false;
   t.mock.method(tls,'connect',options=>{

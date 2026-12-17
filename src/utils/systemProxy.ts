@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { childEnvironment } from '../../script/local-config.mjs';
 import { localPath, readLocalBytes } from '../../script/local-files.mjs';
 
-type RouteReason = 'TLS' | 'NETWORK' | 'TIMEOUT' | 'PROXY_STATUS' | 'PROXY_CONFIGURATION';
+type RouteReason = 'TLS' | 'NETWORK' | 'TIMEOUT' | 'PROXY_STATUS' | 'PROXY_CONFIGURATION' | 'PROXY_RESOLUTION';
 export class SystemProxyError extends Error {
   reason: RouteReason;
   status?: number;
@@ -25,7 +25,11 @@ export function validateProxy(value: unknown): URL {
     return url;
   } catch { throw new SystemProxyError('PROXY_CONFIGURATION'); }
 }
-export function windowsProxyFor(host: string): URL | undefined {
+export function clearWindowsProxyRoute(host: string): void {
+  targetAllowed(host);
+  routes.delete(process.cwd()+'\0'+host);
+}
+export function windowsProxyFor(host: string, timeoutMs = 10000): URL | undefined {
   targetAllowed(host);
   const filename=join(process.cwd(),'.naukri-network.json');
   if (!existsSync(filename)) return undefined;
@@ -39,13 +43,16 @@ export function windowsProxyFor(host: string): URL | undefined {
     const key=process.cwd()+'\0'+host;
     if (routes.has(key)) return routes.get(key);
     const shell=localPath(join(process.env.SystemRoot||'C:/Windows','System32/WindowsPowerShell/v1.0/powershell.exe'),false,false);
-    const command="$ErrorActionPreference='Stop';$h=$env:NAUKRI_PROXY_TARGET;if($h -notin @('www.naukri.com','filevalidation.naukri.com')){throw 'Blocked'};$u=[Uri]('https://'+$h+'/');$p=[Net.WebRequest]::GetSystemWebProxy().GetProxy($u);if($p.AbsoluteUri -eq $u.AbsoluteUri){'null'}elseif($p.UserInfo -or $p.Query -or $p.Fragment -or $p.AbsolutePath -ne '/' -or $p.Scheme -notin @('http','https')){throw 'Unsupported route'}else{$p.AbsoluteUri|ConvertTo-Json -Compress}";
-    const result=spawnSync(shell,['-NoProfile','-NonInteractive','-Command',command],{env:{...childEnvironment({}),NAUKRI_PROXY_TARGET:host},encoding:'utf8',timeout:10000,maxBuffer:16384,windowsHide:true,shell:false});
-    if (result.error||result.status!==0) throw Error();
-    const value=JSON.parse(result.stdout.trim()),proxy=value===null?undefined:validateProxy(value);
+    const command="$ErrorActionPreference='Stop';$h=$env:NAUKRI_PROXY_TARGET;if($h -notin @('www.naukri.com','filevalidation.naukri.com')){exit 10};try{$u=[Uri]('https://'+$h+'/');$p=[Net.WebRequest]::GetSystemWebProxy().GetProxy($u)}catch{exit 11};if($p.AbsoluteUri -eq $u.AbsoluteUri){'null'}elseif($p.UserInfo -or $p.Query -or $p.Fragment -or $p.AbsolutePath -ne '/' -or $p.Scheme -notin @('http','https')){exit 12}else{$p.AbsoluteUri|ConvertTo-Json -Compress}";
+    const result=spawnSync(shell,['-NoProfile','-NonInteractive','-Command',command],{env:{...childEnvironment({}),NAUKRI_PROXY_TARGET:host},encoding:'utf8',timeout:Math.max(1,Math.min(10000,Math.floor(timeoutMs))),maxBuffer:16384,windowsHide:true,shell:false});
+    if (result.error) throw new SystemProxyError(result.error.code==='ETIMEDOUT'?'PROXY_RESOLUTION':'PROXY_CONFIGURATION');
+    if (result.status!==0) throw new SystemProxyError([10,12].includes(result.status!)?'PROXY_CONFIGURATION':'PROXY_RESOLUTION');
+    let value: unknown;
+    try { value=JSON.parse(result.stdout.trim()); } catch { throw new SystemProxyError('PROXY_RESOLUTION'); }
+    const proxy=value===null?undefined:validateProxy(value);
     routes.set(key,proxy);
     return proxy;
-  } catch { throw new SystemProxyError('PROXY_CONFIGURATION'); }
+  } catch(error) { if(error instanceof SystemProxyError)throw error;throw new SystemProxyError('PROXY_CONFIGURATION'); }
 }
 export function createSystemProxyAgent(host: string, proxy: URL): Agent {
   targetAllowed(host);
